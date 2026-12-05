@@ -114,7 +114,7 @@ export function DisplayPhotometricStereoPanel({ initialJob }: JobPanelProps) {
       {(_, validation) => <>
         <button disabled={!!busy} onClick={() => void measureScreen()}>Use this display’s pixel dimensions</button>
         <button disabled={!!busy || !validation?.valid || !!manifest} onClick={() => void prepare(geometry)}>Prepare illumination sequence</button>
-        <button disabled={!!busy || !validation?.valid} onClick={() => void downloadCandidates()}>Download two-ring light candidates (ZIP)</button>
+        <button disabled={!!busy || !validation?.valid} onClick={() => void downloadCandidates()}>Download six-exposure plan and light patterns (ZIP)</button>
         <SaveJobControl pluginId={pluginId} parameters={geometry} disabled={!!busy || !validation?.valid}/>
       </>}
     </PluginEditorShell>

@@ -33,7 +33,7 @@ No image is fetched from an external website and no product UI is invented.
 
 ## Generate locally
 
-Prerequisites: Java 21, Maven, Node 20, Chromium for Playwright, Python 3 with
+Prerequisites: Java 25, Maven, Node 20, Chromium for Playwright, Python 3 with
 Pillow, and FFmpeg/FFprobe.
 
 ```bash

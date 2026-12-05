@@ -16,7 +16,7 @@ RUN npm run build
 # ──────────────────────────────────────────────────────────────────────────────
 # Stage 2 – Build the Spring Boot backend (frontend already built)
 # ──────────────────────────────────────────────────────────────────────────────
-FROM maven:3-eclipse-temurin-27@sha256:3d8de45e72f62c97735db13bbae86445966001d5c05c2c8a137d062c5e8379b2 AS backend-build
+FROM maven:3-eclipse-temurin-25@sha256:b4410cb65ff3657c711920266bb61a6aa66604e844a60de1524410bf90c30a3e AS backend-build
 
 WORKDIR /app
 
@@ -43,7 +43,7 @@ RUN mvn -B -ntp -Pno-frontend -DskipTests package
 # ──────────────────────────────────────────────────────────────────────────────
 # Stage 3 – Runtime image (minimal JRE, non-root)
 # ──────────────────────────────────────────────────────────────────────────────
-FROM eclipse-temurin:24.0.2_12-jre-noble@sha256:b416d02335e702b0403ff280de9475a3348e29382285969c9d4e17862ce632e7 AS runtime
+FROM eclipse-temurin:25-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd AS runtime
 
 # Create a non-root user
 RUN groupadd --system fresnel && useradd --system --gid fresnel fresnel
