@@ -1,6 +1,6 @@
 # jpackage installers
 
-These scripts wrap `jpackage` from JDK 21+ to build native installers
+These scripts wrap `jpackage` from JDK 25+ to build native installers
 that bundle a private Java runtime. They run on the matching host OS:
 Windows installers must be built on Windows, Linux packages on Linux.
 

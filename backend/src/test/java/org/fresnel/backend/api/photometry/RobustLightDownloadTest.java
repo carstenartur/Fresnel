@@ -6,8 +6,10 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.zip.ZipInputStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -23,7 +25,22 @@ class RobustLightDownloadTest {
                 .andExpect(header().string("Content-Disposition","attachment; filename=robust-light-candidates.zip"))
                 .andReturn().getResponse().getContentAsByteArray();
         try (var zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
-            assertEquals("dark.png",zip.getNextEntry().getName());
+            String selected = null;
+            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry())
+                if (entry.getName().equals("plan.tsv")) selected = new String(zip.readAllBytes(), StandardCharsets.UTF_8);
+            assertNotNull(selected);
+            assertEquals("""
+                    status\tOPTIMUM
+                    subsets\t28
+                    robust\t28
+                    worstInverseInfinityNorm\t93656257532698340000000000/1132095718748876698507861
+                    light\tinner-1
+                    light\tinner-3
+                    light\tinner-4
+                    light\touter-1
+                    light\touter-3
+                    light\touter-4
+                    """, selected);
         }
         http.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest());

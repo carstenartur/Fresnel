@@ -16,7 +16,8 @@ class RobustLightBundleTest {
 
     @Test void archiveContainsProjectableDiscsAndTheirCameraFrameCoefficients() throws Exception {
         var files = unpack(RobustLightBundle.generate(centered));
-        assertEquals(13, files.size());
+        assertEquals(14, files.size());
+        assertTrue(files.containsKey("plan.tsv"));
         assertTrue(files.containsKey("dark.png"));
         assertTrue(files.containsKey("flat.png"));
         assertTrue(new String(files.get("setup.txt"), StandardCharsets.UTF_8).contains("objectDistanceMm=450.0"));

@@ -8,7 +8,7 @@ GitHub Actions runs exactly this command for every pull request:
 mvn -B -ntp -Dfresnel.e2e.skip=false verify
 ```
 
-Run it from the repository root with JDK 21 and Maven installed. Maven owns the
+Run it from the repository root with JDK 25 and Maven installed. Maven owns the
 complete build lifecycle in a diagnostic order:
 
 1. validate coupled frontend dependency versions against `package.json` and

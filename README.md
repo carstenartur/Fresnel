@@ -54,7 +54,7 @@ Fresnel supports four operating modes:
 | Docker | controlled server/container deployment | no |
 | Windows installer | local desktop use | no |
 | Linux installer | local desktop use | no |
-| executable JAR | development, CI or managed servers | JDK/JRE 21 |
+| executable JAR | development, CI or managed servers | JDK/JRE 25 |
 
 The native installers and default JAR profile are **loopback-only**. Network
 profiles fail closed unless explicit non-default credentials are supplied.
@@ -104,7 +104,7 @@ LAN or public interface. **HTTP Basic must be protected by TLS off loopback.**
 
 Download the current `.msi`, `.deb` or portable archive from the
 [Releases page](https://github.com/carstenartur/Fresnel/releases). Native
-installers bundle Java 21, register `.fresnel` jobs and store user data outside
+installers bundle Java 25, register `.fresnel` jobs and store user data outside
 the installation directory.
 
 Typical data locations:
@@ -167,7 +167,7 @@ or results. Unknown and unauthorized identifiers both return `404`.
 
 ## Local development
 
-Requirements: JDK 21, Maven and Node.js 20.
+Requirements: JDK 25, Maven and Node.js 20.
 
 ```bash
 # Backend, in-memory H2, loopback only
