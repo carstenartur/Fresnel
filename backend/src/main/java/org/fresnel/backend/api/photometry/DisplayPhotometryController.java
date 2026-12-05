@@ -2,6 +2,8 @@ package org.fresnel.backend.api.photometry;
 
 import org.fresnel.measurement.photometry.DisplayGeometry;
 import org.fresnel.measurement.photometry.DisplayIlluminationSequenceGenerator;
+import org.fresnel.measurement.photometry.RobustLightBundle;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -37,6 +39,14 @@ public class DisplayPhotometryController {
         var settings = geometry(supplied);
         return bounded(() -> ResponseEntity.ok().contentType(MediaType.IMAGE_PNG)
                 .body(DisplayIlluminationSequenceGenerator.png(settings, id)));
+    }
+
+    @PostMapping(value = "/robust-candidates", produces = "application/zip")
+    public ResponseEntity<byte[]> robustCandidates(@RequestBody JsonNode supplied) {
+        var settings = geometry(supplied);
+        return bounded(() -> ResponseEntity.ok().contentType(MediaType.parseMediaType("application/zip"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=robust-light-candidates.zip")
+                .body(RobustLightBundle.generate(settings)));
     }
 
     private DisplayGeometry geometry(JsonNode input) {

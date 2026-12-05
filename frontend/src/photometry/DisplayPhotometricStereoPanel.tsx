@@ -31,7 +31,7 @@ export function DisplayPhotometricStereoPanel({ initialJob }: JobPanelProps) {
   const [relief,setRelief] = useState<Relief|null>(null);
   const archived = useMemo(()=>manifest && result ? archiveResult(manifest,result,relief) : null,[manifest,result,relief]);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState<'screen' | 'sequence' | 'solve' | null>(null);
+  const [busy, setBusy] = useState<'screen' | 'sequence' | 'candidates' | 'solve' | null>(null);
   const [cancelled, setCancelled] = useState(false);
   const activateFiles = useMeasurementTrack('photometry/manual', useMemo(() => ({
     artifacts: Object.entries(files).map(([role,file]) => ({role, file, sha256:result?.sources.find(s=>s.patternId===role)?.sha256})),
@@ -79,6 +79,15 @@ export function DisplayPhotometricStereoPanel({ initialJob }: JobPanelProps) {
     } catch (e) { if (ticket === generation.current) setError(String(e)); if (restored) throw e; }
     finally { if (ticket === generation.current) setBusy(null); }
   }
+  async function downloadCandidates() {
+    const ticket = ++generation.current;
+    setBusy('candidates'); setError('');
+    try {
+      const blob = await (await generator('robust-candidates',geometry)).blob();
+      if (generation.current === ticket) download(blob,'robust-light-candidates.zip');
+    } catch (e) { if (generation.current === ticket) setError(String(e)); }
+    finally { if (generation.current === ticket) setBusy(null); }
+  }
   function stop() { worker.current?.terminate(); worker.current = null; setBusy(null); }
   function analyze() {
     if (!manifest) return;
@@ -105,6 +114,7 @@ export function DisplayPhotometricStereoPanel({ initialJob }: JobPanelProps) {
       {(_, validation) => <>
         <button disabled={!!busy} onClick={() => void measureScreen()}>Use this display’s pixel dimensions</button>
         <button disabled={!!busy || !validation?.valid || !!manifest} onClick={() => void prepare(geometry)}>Prepare illumination sequence</button>
+        <button disabled={!!busy || !validation?.valid} onClick={() => void downloadCandidates()}>Download two-ring light candidates (ZIP)</button>
         <SaveJobControl pluginId={pluginId} parameters={geometry} disabled={!!busy || !validation?.valid}/>
       </>}
     </PluginEditorShell>

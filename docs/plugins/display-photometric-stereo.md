@@ -19,6 +19,24 @@ The solver fits a three-component Lambertian vector using the known light direct
 
 The exported geometry job can be reopened with **Open job**. A PNG production output with `options.patternId` set to a manifest ID exports the corresponding lossless illumination pattern. The result JSON contains the ordered source hashes, pixel dimensions, pattern hashes, light vectors, coordinate system, solve thresholds and result arrays. Relative albedo depends on camera exposure and screen brightness. Open **Saved experiments** and sign in to save mapped sources and the current result to the server. A checksummed experiment bundle can be downloaded and imported there. Restored camera files can be reconstructed again. The archive stores numeric grids as base64 little-endian Float32 and unsigned 8-bit arrays.
 
+## Design a six-exposure experiment with Regelsuche
+
+**Download two-ring light candidates (ZIP)** prepares eight native-resolution directional PNGs using the current physical screen and camera geometry. Four disc centers lie at 23% of each screen dimension and four at 40%, with the outer positions rotated through 28° in elliptical coordinates. The package always contains eight candidates, plus dark and flat reference PNGs. It is independent of the number of lights selected for ordinary capture.
+
+Extract the ZIP. Each row in `lights.tsv` names a directional PNG and gives the three camera-frame coefficients for that patch. They equal the geometric center-direction estimate multiplied by relative irradiance and rounded to nine fractional digits. `patterns.tsv` records physical screen coordinates, diameter and the RGB pixel digest for each patch. `setup.txt` records the geometry. The HTTP endpoint is `POST /api/measurements/display-photometric-stereo/robust-candidates` with the same geometry JSON as the sequence endpoint.
+
+1. Run the Regelsuche measurement CLI with `light-design lights.tsv`. It examines all 28 six-light subsets. A robust subset identifies an unknown constant ambient and three diffuse response coefficients even when one of its six scalar readings is arbitrarily corrupted in the exact linear model.
+2. Display the six selected PNGs at native size and acquire one exposure per ID with stable lighting and exposure. For dense images, analyze one registered pixel or one fixed homogeneous ROI at a time. Use comparable linear intensity units across the six readings. Camera gamma, black level, saturation and shadows affect the fit.
+3. Pass those six `id=value` readings to `light-decode lights.tsv ERROR id=value ...`. Use an absolute error bound in the same units for the other five readings. The result encloses the compatible ambient and albedo-weighted normal components. Treat a model calibrated from screen luminance and a reference target as a separate TSV with the same IDs. Geometric estimates and rounded coefficients alone do not establish a physical camera error bound.
+
+For example, with a 500 × 300 mm display at 360 × 240 pixels, an object distance of 450 mm, a camera offset of (0, 150) mm and a 12% patch diameter, the selected IDs are `inner-1 inner-3 inner-4 outer-1 outer-3 outer-4`. For this model a synthetic replay can use:
+
+```text
+light-decode lights.tsv 0 inner-1=0.87479844740 inner-3=0.51472549100 inner-4=0.59576536655 outer-1=0.54019428215 outer-3=0.42256779490 outer-4=0.56349505490
+```
+
+The first intensity includes a +0.27 outlier. The decoder recovers ambient 0.10 and diffuse vector (0.20, −0.15, 0.50). Actual capture requires separate screen and camera verification.
+
 ## Relative relief and export scale
 
 Choose **Integrate relative height** to solve a masked Poisson least-squares problem from the measured normal gradients. The solver excludes low-confidence and grazing pixels, calculates the circulation around each complete four-pixel cell and rejects excessive curl or residual. It assigns independent zero datums to disconnected regions and leaves holes empty. Optionally subtract a fitted plane per component. The result grid contains the height method, curl, residual, mask and relative values. The PNG stretches supported heights over the grayscale range.
