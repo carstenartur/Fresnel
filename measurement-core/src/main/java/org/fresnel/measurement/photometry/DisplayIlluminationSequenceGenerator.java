@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferByte;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -49,11 +50,8 @@ public final class DisplayIlluminationSequenceGenerator {
         for (int i = -2; i < geometry.lightCount(); i++) {
             var p = pattern(geometry, i);
             if (!p.id().equals(patternId)) continue;
-            var image = new BufferedImage(geometry.widthPx(), geometry.heightPx(), BufferedImage.TYPE_BYTE_GRAY);
-            byte[] target = ((DataBufferByte) image.getRaster().getDataBuffer()).getData();
-            System.arraycopy(raster(geometry, p), 0, target, 0, target.length);
             try (var out = new ByteArrayOutputStream()) {
-                ImageIO.write(image, "png", out);
+                writePng(geometry, raster(geometry, p), out);
                 return out.toByteArray();
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
@@ -62,12 +60,23 @@ public final class DisplayIlluminationSequenceGenerator {
         throw new IllegalArgumentException("Unknown illumination pattern: " + patternId);
     }
 
+    static void writePng(DisplayGeometry geometry, byte[] gray, OutputStream out) throws IOException {
+        var image = new BufferedImage(geometry.widthPx(), geometry.heightPx(), BufferedImage.TYPE_BYTE_GRAY);
+        byte[] target = ((DataBufferByte) image.getRaster().getDataBuffer()).getData();
+        System.arraycopy(gray, 0, target, 0, target.length);
+        if (!ImageIO.write(image, "png", out)) throw new IOException("No PNG writer installed");
+    }
+
     private static Pattern pattern(DisplayGeometry g, int index) {
         if (index < 0) return new Pattern(index == -2 ? "dark" : "flat", index == -2 ? Role.DARK : Role.FLAT,
                 0, 0, 0, null, index == -2 ? 0 : 1, null);
         double angle = index * 2 * Math.PI / g.lightCount();
         double x = .4 * g.screenWidthMm() * StrictMath.cos(angle);
         double y = .4 * g.screenHeightMm() * StrictMath.sin(angle);
+        return directional(g, String.format(Locale.ROOT, "light-%02d", index + 1), x, y);
+    }
+
+    static Pattern directional(DisplayGeometry g, String id, double x, double y) {
         double d = g.objectDistanceMm();
         Vector normal = unit(-g.cameraOffsetXmm(), g.cameraOffsetYmm(), d);
         Vector right = unit(normal.z(), 0, -normal.x());
@@ -75,7 +84,7 @@ public final class DisplayIlluminationSequenceGenerator {
         Vector light = unit(x, y, d);
         var direction = new Vector(dot(light, right), dot(light, up), dot(light, normal));
         // Relative to the same patch at screen center: emitter cosine times inverse square distance.
-        return new Pattern(String.format(Locale.ROOT, "light-%02d", index + 1), Role.DIRECTIONAL_LIGHT,
+        return new Pattern(id, Role.DIRECTIONAL_LIGHT,
                 -x, y, Math.min(g.screenWidthMm(), g.screenHeightMm()) * g.patchDiameterPercent() / 100,
                 direction, light.z()*light.z()*light.z(), null);
     }
@@ -99,7 +108,7 @@ public final class DisplayIlluminationSequenceGenerator {
         return new Vector(x/length, y/length, z/length);
     }
     private static double dot(Vector a, Vector b) { return a.x()*b.x() + a.y()*b.y() + a.z()*b.z(); }
-    private static String pixelHash(DisplayGeometry g, byte[] gray) {
+    static String pixelHash(DisplayGeometry g, byte[] gray) {
         var hash = digest();
         hash.update("FRESNEL-PATTERN-RGB8-V1\0".getBytes(StandardCharsets.US_ASCII));
         hash.update(java.nio.ByteBuffer.allocate(8).putInt(g.widthPx()).putInt(g.heightPx()).array());
@@ -121,7 +130,7 @@ public final class DisplayIlluminationSequenceGenerator {
         catch (NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
     }
 
-    private static byte[] raster(DisplayGeometry g, Pattern p) {
+    static byte[] raster(DisplayGeometry g, Pattern p) {
         int width = g.widthPx(), height = g.heightPx();
         byte[] pixels = new byte[width * height];
         if (p.role() == Role.FLAT) Arrays.fill(pixels, (byte) 255);
