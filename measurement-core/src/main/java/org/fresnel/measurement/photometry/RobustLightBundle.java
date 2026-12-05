@@ -1,6 +1,6 @@
 package org.fresnel.measurement.photometry;
 
-import de.regelsuche.measurement.CalibratedLightPlans;
+import de.regelsuche.sdk.optimization.MeasurementPlanning;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -24,7 +24,7 @@ public final class RobustLightBundle {
             var lights = new StringBuilder("id\tx\ty\tz\n");
             var patterns = new StringBuilder("id\tscreenXmm\tscreenYmm\tdiameterMm\tpixelSha256\n");
             var hashes = new HashSet<String>();
-            var candidates = new ArrayList<CalibratedLightPlans.Light>();
+            var candidates = new ArrayList<MeasurementPlanning.Light>();
 
             for (String reference : new String[]{"dark", "flat"}) {
                 entry(archive, reference + ".png");
@@ -52,7 +52,7 @@ public final class RobustLightBundle {
                 String y = coefficient(weight * direction.y());
                 String z = coefficient(weight * direction.z());
                 lights.append(id).append('\t').append(x).append('\t').append(y).append('\t').append(z).append('\n');
-                candidates.add(CalibratedLightPlans.Light.decimal(id, new BigDecimal(x), new BigDecimal(y), new BigDecimal(z)));
+                candidates.add(MeasurementPlanning.Light.decimal(id, new BigDecimal(x), new BigDecimal(y), new BigDecimal(z)));
                 patterns.append(id).append('\t').append(pattern.screenXmm()).append('\t')
                         .append(pattern.screenYmm()).append('\t').append(pattern.diameterMm()).append('\t')
                         .append(hash).append('\n');
@@ -71,8 +71,8 @@ public final class RobustLightBundle {
         return String.format(Locale.ROOT, "%.9f", value);
     }
 
-    private static String selectPlan(List<CalibratedLightPlans.Light> candidates) {
-        var result = CalibratedLightPlans.search(candidates);
+    private static String selectPlan(List<MeasurementPlanning.Light> candidates) {
+        var result = MeasurementPlanning.selectLights(candidates);
         var plan = new StringBuilder("status\t").append(result.best().isPresent() ? "OPTIMUM" : "NO_ROBUST_PLAN")
                 .append("\nsubsets\t").append(result.subsets())
                 .append("\nrobust\t").append(result.robust()).append('\n');

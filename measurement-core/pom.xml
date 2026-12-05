@@ -18,8 +18,8 @@
     </description>
 
     <properties>
-        <regelsuche.measurement.version>0.5.5-preview.1</regelsuche.measurement.version>
-        <regelsuche.measurement.repository>https://raw.githubusercontent.com/carstenartur/Regelsuche/251c2aa9419902e606234f00cfe219707d7a244b/maven/</regelsuche.measurement.repository>
+        <regelsuche.sdk.version>0.5.5-preview.2</regelsuche.sdk.version>
+        <regelsuche.sdk.repository>https://raw.githubusercontent.com/carstenartur/Regelsuche/f43e25ddb7141f2b0fd257b02e343622c894ad0c/maven/</regelsuche.sdk.repository>
     </properties>
 
     <repositories>
@@ -29,8 +29,8 @@
             <snapshots><enabled>false</enabled></snapshots>
         </repository>
         <repository>
-            <id>regelsuche-measurement-releases</id>
-            <url>${regelsuche.measurement.repository}</url>
+            <id>regelsuche-sdk-releases</id>
+            <url>${regelsuche.sdk.repository}</url>
             <releases><checksumPolicy>fail</checksumPolicy></releases>
             <snapshots><enabled>false</enabled></snapshots>
         </repository>
@@ -39,8 +39,8 @@
     <dependencies>
         <dependency>
             <groupId>io.github.carstenartur</groupId>
-            <artifactId>regelsuche-measurement-core</artifactId>
-            <version>${regelsuche.measurement.version}</version>
+            <artifactId>regelsuche-optimization-sdk</artifactId>
+            <version>${regelsuche.sdk.version}</version>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
