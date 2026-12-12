@@ -10,7 +10,7 @@ authors:
 repository-code: "https://github.com/carstenartur/Fresnel"
 url: "https://carstenartur.github.io/Fresnel/"
 license: "MIT"
-version: "0.1.9-SNAPSHOT"
+version: "0.1.10-SNAPSHOT"
 keywords:
   - fresnel-lens
   - zone-plate
