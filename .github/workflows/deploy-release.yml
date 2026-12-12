@@ -111,6 +111,7 @@ jobs:
         run: |
           python3 .github/scripts/test-release-publication-state.py
           python3 .github/scripts/test-release-metadata-commits.py
+          python3 .github/scripts/test-complete-release-packages.py
 
       - name: Set up recovery registry reader
         if: ${{ inputs.resume_release_id != '' }}
@@ -246,6 +247,9 @@ jobs:
     permissions:
       contents: write
       actions: write
+    outputs:
+      publication_run_id: ${{ steps.dispatch.outputs.run_id }}
+      candidate_sha: ${{ steps.candidate.outputs.sha }}
     steps:
       - name: Checkout validated main baseline
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -430,7 +434,7 @@ jobs:
         if: ${{ !inputs.dry_run }}
         run: |
           {
-            echo "## Publication completed"
+            echo "## Core publication completed"
             echo
             echo "Candidate: ${{ steps.candidate.outputs.sha }}"
             echo "Publication workflow run: ${{ steps.dispatch.outputs.run_id }}"
@@ -444,10 +448,49 @@ jobs:
           {
             echo "## Candidate recovery required"
             echo
-            echo "The candidate branch may remain for diagnosis."
+            echo "Inspect the publisher result; core publication may already be complete."
+            echo "Preserve the Maven tag and any published release or package artifacts."
             echo "Follow docs/maven-release.md before retrying a fresh release."
           } >> "$GITHUB_STEP_SUMMARY"
 
+  packages:
+    name: Complete verified release packages
+    # A publisher can fail after core publication. Finish its packages while
+    # preserving that failure; never dispatch for a draft or an absent release.
+    if: ${{ !cancelled() && !inputs.dry_run && inputs.resume_release_id == '' && needs.preflight.result == 'success' && needs.candidate.outputs.publication_run_id != '' && needs.candidate.outputs.candidate_sha != '' }}
+    needs: [preflight, candidate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Checkout validated orchestration source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.preflight.outputs.starting_sha }}
+          persist-credentials: false
+
+      - name: Complete packages for the published Maven tag
+        env:
+          PUBLICATION_RUN_ID: ${{ needs.candidate.outputs.publication_run_id }}
+          RELEASE_VERSION: ${{ needs.preflight.outputs.release_version }}
+          CANDIDATE_SHA: ${{ needs.candidate.outputs.candidate_sha }}
+        run: |
+          python3 .github/scripts/complete-release-packages.py \
+            --repository "$GITHUB_REPOSITORY" --publication-run-id "$PUBLICATION_RUN_ID" \
+            --release-version "$RELEASE_VERSION" --candidate-sha "$CANDIDATE_SHA"
+
+      - name: Package recovery summary
+        if: ${{ failure() }}
+        run: |
+          {
+            echo "## Package completion requires inspection"
+            echo
+            echo "Preserve the published release and Maven tag; do not rerun release preparation."
+            echo "Inspect the reported package run. After an authorized retry or approval of that same run, rerun only this completion job."
+            echo "See docs/maven-release.md for independent publication and package recovery."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   recovery:
     name: Dispatch reviewed preserved-draft recovery
