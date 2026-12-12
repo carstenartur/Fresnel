@@ -24,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
@@ -329,10 +330,14 @@ public final class MockCaptureProvider implements CaptureProvider {
 
     private static byte[] renderPng(String sessionId, CapturePlan.Step step) {
         BufferedImage image = new BufferedImage(64, 48, BufferedImage.TYPE_BYTE_GRAY);
-        int seed = Objects.hash(sessionId, step.id(), step.sequenceIndex(), step.role());
+        // Enum identity hashes vary across JVM runs. Keep stable names and the step index
+        // in separate seed bits, then use Random's specified seeded sequence for the pixels.
+        long seed = ((long) Objects.hash(sessionId, step.id(), step.role().name()) << 16)
+                | step.sequenceIndex();
+        var random = new Random(seed);
         for (int y = 0; y < image.getHeight(); y++) {
             for (int x = 0; x < image.getWidth(); x++) {
-                int value = Math.floorMod(seed + x * 31 + y * 17 + x * y, 256);
+                int value = random.nextInt(256);
                 image.getRaster().setSample(x, y, 0, value);
             }
         }

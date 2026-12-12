@@ -5,11 +5,16 @@ import org.fresnel.measurement.CaptureProvider;
 import org.fresnel.measurement.CaptureProviderException;
 import org.junit.jupiter.api.Test;
 
+import javax.imageio.ImageIO;
 import java.io.IOException;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -102,6 +107,49 @@ class MockCaptureProviderTest {
         assertEquals(disturbed.asset(), events.getLast().asset());
         assertFalse(provider.events(session.id(), events.getLast().eventId()).hasMore());
         assertTrue(provider.events(session.id(), events.getLast().eventId()).events().isEmpty());
+    }
+
+    @Test
+    void referencePixelDigestIsStableAcrossJvmRuns() throws Exception {
+        var session = provider.createSession(bosPlan(), "create:stable");
+        var capture = provider.triggerStep(session.id(), "reference",
+                new CaptureProvider.StepTrigger(null, null, NOW), "trigger:stable");
+        try (var source = provider.openAsset(session.id(), capture.asset().assetId(),
+                CaptureProvider.FullAsset.INSTANCE)) {
+            var image = ImageIO.read(source);
+            assertEquals(64, image.getWidth());
+            assertEquals(48, image.getHeight());
+            var pixels = new byte[64 * 48];
+            for (int y = 0; y < 48; y++) {
+                for (int x = 0; x < 64; x++) {
+                    pixels[y * 64 + x] = (byte) image.getRaster().getSample(x, y, 0);
+                }
+            }
+            assertEquals("1f71fcf1bd08d5bb4b88e68bbf8c2777c29b15163f5d595405220bd2093db9db",
+                    HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(pixels)));
+        }
+    }
+
+    @Test
+    void allSupportedCaptureStepsProduceDistinctImages() {
+        var steps = new ArrayList<CapturePlan.Step>();
+        steps.add(step("reference", 0, CapturePlan.Role.REFERENCE, null, null));
+        for (int index = 1; index < 64; index++) {
+            steps.add(step("disturbed-" + index, index, CapturePlan.Role.DISTURBED, null, null));
+        }
+        var plan = new CapturePlan(
+                CapturePlan.WorkflowType.BACKGROUND_ORIENTED_SCHLIEREN,
+                MockCaptureProvider.DEVICE_ID,
+                new CapturePlan.Requirements(true, true, CapturePlan.ImageFormat.PNG),
+                steps);
+        var session = provider.createSession(plan, "create:full-series");
+        var hashes = new HashSet<String>();
+        var trigger = new CaptureProvider.StepTrigger(null, null, NOW);
+        for (var step : steps) {
+            var capture = provider.triggerStep(session.id(), step.id(), trigger, "trigger:" + step.id());
+            assertTrue(hashes.add(capture.asset().sha256()), "Duplicate pixels at " + step.id());
+        }
+        assertEquals(64, hashes.size());
     }
 
     @Test
