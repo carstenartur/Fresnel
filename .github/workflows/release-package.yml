@@ -299,4 +299,5 @@ jobs:
             echo "::error::No release package files were downloaded"
             exit 1
           fi
-          gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
+          # This job has no Git checkout, so select the workflow repository explicitly.
+          gh release upload "$RELEASE_TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
