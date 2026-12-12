@@ -50,7 +50,7 @@ cp "$REPO_ROOT/packaging/config/application-standalone.properties" "$STAGE_DIR/c
 
 JAVA_CMD="${JAVA_HOME:+$JAVA_HOME/bin/}jpackage"
 if ! command -v "$JAVA_CMD" >/dev/null 2>&1; then
-  echo "build-linux.sh: jpackage not found (need JDK 21+)" >&2
+  echo "build-linux.sh: jpackage not found (need JDK 25+)" >&2
   exit 1
 fi
 

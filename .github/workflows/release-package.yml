@@ -54,11 +54,11 @@ jobs:
           ref: ${{ inputs.release_tag || github.ref }}
           persist-credentials: false
 
-      - name: Set up JDK 21 (Temurin)
+      - name: Set up JDK 25 (Temurin)
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
           cache: maven
 
       - name: Set up Node.js 20
@@ -216,11 +216,11 @@ jobs:
           ref: ${{ inputs.release_tag || github.ref }}
           persist-credentials: false
 
-      - name: Set up JDK 21 (Temurin)
+      - name: Set up JDK 25 (Temurin)
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
           cache: maven
 
       - name: Download jar from archives job

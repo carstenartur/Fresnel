@@ -58,7 +58,7 @@ else
   JAVA_CMD="$(command -v java || true)"
 fi
 if [ -z "$JAVA_CMD" ]; then
-  echo "Fresnel: no Java runtime found. Install a JDK 21+ or set JAVA_HOME." >&2
+  echo "Fresnel: no Java runtime found. Install a JDK 25+ or set JAVA_HOME." >&2
   exit 1
 fi
 

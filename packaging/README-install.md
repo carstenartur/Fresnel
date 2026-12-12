@@ -11,7 +11,7 @@ same React application and REST API.
 | Docker | controlled server/container deployment | no |
 | Windows MSI | local Windows desktop use | no |
 | Debian package | local Linux desktop use | no |
-| portable ZIP/tar.gz | systems with Java 21 | yes |
+| portable ZIP/tar.gz | systems with Java 25 | yes |
 | executable JAR | development, CI or managed deployment | yes |
 
 Native desktop and default JAR operation are loopback-only. Docker and
@@ -92,7 +92,7 @@ Download `Fresnel-<version>.msi` from the
 [Releases page](https://github.com/carstenartur/Fresnel/releases). The installer:
 
 - installs under `C:\Program Files\Fresnel\`;
-- bundles a private Java 21 runtime;
+- bundles a private Java 25 runtime;
 - registers a Start-menu shortcut and `.fresnel` file handler;
 - stores user data under `%APPDATA%\Fresnel\`;
 - starts an application server bound to `127.0.0.1`.
@@ -108,7 +108,7 @@ with…** to choose Fresnel rather than editing the registry manually.
 
 ### ZIP fallback
 
-The Windows ZIP requires Java 21 on `PATH` or through `JAVA_HOME`:
+The Windows ZIP requires Java 25 on `PATH` or through `JAVA_HOME`:
 
 ```bat
 bin\start-fresnel.bat
@@ -143,7 +143,7 @@ cd fresnel-<version>
 ./bin/start-fresnel.sh
 ```
 
-This path requires Java 21 and does not install a desktop file association.
+This path requires Java 25 and does not install a desktop file association.
 
 ## 4. Executable JAR
 
@@ -254,7 +254,7 @@ mvn -B -ntp -Pfrontend,release-package -pl backend -am package
 This creates the executable JAR plus Windows ZIP and Linux tar.gz archives under
 `backend/target/dist/`.
 
-Native packages require `jpackage` from JDK 21 or newer:
+Native packages require `jpackage` from JDK 25 or newer:
 
 ```bash
 JPACKAGE_TYPE=deb bash packaging/jpackage/build-linux.sh

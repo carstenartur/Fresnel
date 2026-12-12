@@ -57,7 +57,7 @@ if exist "%APP_HOME%\runtime\bin\java.exe" (
 if "%JAVA_CMD%"=="" (
     where java >nul 2>&1
     if errorlevel 1 (
-        echo Fresnel: no Java runtime found. Install a JDK 21+ or set JAVA_HOME. 1>&2
+        echo Fresnel: no Java runtime found. Install a JDK 25+ or set JAVA_HOME. 1>&2
         exit /b 1
     )
     set "JAVA_CMD=java"
