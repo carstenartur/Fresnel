@@ -1,10 +1,10 @@
 # Release operation and recovery
 
-This document describes the supported manual release path and the recovery
-procedure for partial publication. Preparation and publication are deliberately
-serialized and use expected-SHA fast-forward gates, but GitHub Releases, Git
-tags, GHCR and `main` are separate systems. A failure can therefore leave staged
-objects that must be inspected before retrying.
+Fresh releases follow the [Maven release procedure](maven-release.md). This
+document records the publication checks and the incident-specific recovery of
+the preserved 0.1.8 release. Preparation and publication are serialized and use
+expected-SHA checks. GitHub Releases, Git tags, GHCR and development branches are
+separate systems, so inspect any staged objects before retrying.
 
 ## One-time repository configuration
 
@@ -19,11 +19,13 @@ and configure it with:
 - no long-lived publication credentials—the workflow uses the scoped
   `GITHUB_TOKEN` and short-lived OIDC identity.
 
-The **Release** orchestrator may run only from `main`. It creates a version-only
-candidate branch and dispatches **Publish Release** at that exact branch. The
-publication workflow independently proves that the candidate is a direct child
-of the unchanged `main`, contains only Maven and citation version changes, and
-matches `release.properties`.
+The **Release** orchestrator may run only from `main`. Maven Release Plugin
+creates the release POM commit and annotated tag after an optional citation
+preparation commit. The orchestrator dispatches **Publish Release** at that
+exact candidate. The publisher independently verifies the linear commit chain,
+complete reactor POM versions, citations, `.mvn/release-version.properties` and
+the unchanged starting `main` SHA. Maven's own root `release.properties` is an
+untracked descriptor, preserved as an artifact of the preparation run.
 
 After the release is published, **Release Packages** runs from the immutable
 release tag. Its build and installer jobs remain read-only; a single
@@ -39,32 +41,39 @@ Coverage, E2E, Maven Site and packaging checks.
 
 ## Normal release
 
-1. Merge the next-development version PR so Maven and `CITATION.cff` use an
-   `X.Y.Z-SNAPSHOT` version and `release.properties` names `X.Y.Z`.
+1. Merge the next-development version PR so all Maven modules and both citation
+   files use an `X.Y.Z-SNAPSHOT` version and `.mvn/release-version.properties`
+   names `X.Y.Z`.
 2. From `main`, run the **Release** workflow with `dry_run: true` and the desired
    `next_development_version` (or fallback increment). The release version is
-   derived from Maven and `release.properties`; it is not entered manually.
+   derived from Maven and `.mvn/release-version.properties`.
    Review that rehearsal before starting the publishing run.
-3. The orchestrator creates a commit changing only the four Maven POMs and
-   `CITATION.cff`, runs the complete test build, pushes an ephemeral
-   `release/candidate-*` branch and dispatches **Publish Release** at that exact
-   commit.
+3. The orchestrator prepares citations and runs real `release:prepare` with
+   tests and `pushChanges=false`. Maven creates the release POM commit, tag and
+   next-snapshot POM commit. A separate commit synchronizes next-development
+   citations and version configuration. After validating both histories, the
+   live run atomically pushes the tag, `release/candidate-*` and
+   `release/prepare-next-*` branches, then dispatches **Publish Release**.
 4. Review the protected `release` environment deployment. Confirm the expected
-   version, candidate branch and parent `main` SHA before approving it.
-5. **Publish Release** checks out `github.sha`, repeats the full build, produces
-   the JAR and multi-architecture image, publishes provenance attestations and an
-   image SBOM, stages a draft GitHub Release, revalidates both refs and only then
-   fast-forwards `main`.
-6. After promotion it updates `latest`, publishes the GitHub Release, advances
-   the maintenance branch, removes the candidate branch and opens the
-   next-SNAPSHOT PR.
+   version, candidate branch and starting `main` SHA before approving it.
+5. **Publish Release** checks out `github.sha`, restores the original Maven
+   descriptor from the verified preparation run and executes `release:perform`.
+   It checks the resulting `target/checkout` SHA, builds the JAR and
+   multi-architecture image from that checkout, and publishes provenance
+   attestations and an image SBOM.
+6. After revalidating the release refs, it creates the draft, promotes the
+   attested image digest to `latest`, publishes the GitHub Release, advances the
+   maintenance branch and removes the candidate branch. Open and merge the
+   already prepared next-SNAPSHOT branch through the ordinary PR checks. Use a
+   merge commit to preserve Maven's release-tag ancestry.
 7. **Complete Release** matches the published tag to the exact publication
    workflow commit and dispatches **Release Packages** at that tag. After the
    read-only ZIP, tar.gz, MSI and Debian builds pass, review the protected
    `publish-packages` deployment so the verified files can be attached.
 
-A dry run executes version validation and the complete candidate test build but
-must not create a branch, tag, release, attestation, image or package.
+A dry run executes both Maven release goals and validates local commits and the
+local annotated tag. It publishes no remote refs, release assets, attestations,
+images or packages. The release workflows leave `main` to the ordinary PR path.
 
 ## Verify published provenance
 
@@ -122,51 +131,29 @@ recovery.
 
 ## Recovery by failure point
 
-### No candidate branch exists
+### Preparation failed before the atomic push
 
-No repository publication side effect occurred. Fix the failing build or
-configuration and rerun the workflow after `main` is green.
+Maven may have created local commits, a tag and `release.properties` in the
+runner, but no remote release refs have been created. Fix the failing build or
+configuration through the normal PR process and run again from green `main`.
 
-### Candidate branch exists, but no tag or release exists
+### Release refs exist, but no draft or published release exists
 
-The candidate commit is retained for diagnosis. Check the associated **Publish
-Release** run. If it never started, no release artifacts were published. If it
-failed after the container build, a versioned GHCR image and attestations may
-already exist even though no tag exists.
+Preserve the Maven tag, candidate branch, next-development branch and original
+descriptor artifact. Inspect **Publish Release** and its attested image digest
+before rerunning the publication job at the existing candidate. The tag,
+candidate, development and original-main bindings must still pass. The original
+prepare descriptor is required so `release:perform` checks out the same tag.
 
-After confirming that `main` was not advanced, delete the candidate branch before
-retrying:
+### A draft release exists
 
-```bash
-gh api "repos/${REPO}/git/refs/heads/release/candidate-..." \
-  --method DELETE
-```
+Record the exact numeric draft ID, candidate, assets and attestations. Preserve
+the tag and finish only the missing publication effects after reviewing those
+identities; do not start a fresh release for the same version. The numeric resume
+procedure below is restricted to the preserved 0.1.8 incident. Other incidents
+need their own reviewed recovery and recorded evidence.
 
-A successful rerun of the same version replaces the versioned image tag with the
-newly verified digest; compare digests and attestation workflow SHAs before
-accepting it.
-
-### Tag or draft release exists, but `main` was not advanced
-
-Do not rerun the fresh release path while the tag exists. Inspect the draft,
-candidate commit and attestations. For the preserved 0.1.8 incident, use the
-numeric resume procedure below. When explicitly abandoning another attempt,
-delete the draft first, then the tag and candidate branch:
-
-```bash
-gh release delete "$VERSION" --repo "$REPO" --yes
-
-gh api "repos/${REPO}/git/refs/tags/${VERSION}" --method DELETE
-
-gh api "repos/${REPO}/git/refs/heads/release/candidate-..." \
-  --method DELETE
-```
-
-Retain logs and attestation links with the incident record. Delete or overwrite
-the versioned GHCR tag only after confirming that it belongs to the abandoned
-candidate commit.
-
-### `main` contains the release commit, but the release is still draft
+### Historical 0.1.8 release commit is already on `main`
 
 The version commit must not be reverted merely to rerun automation. For the
 preserved 0.1.8 incident, use numeric resume below: it accepts a normal reviewed
@@ -189,19 +176,26 @@ verification jobs have passed.
 
 ### Next-development PR is missing
 
-Create a branch from the current reviewed `main` (after verifying it contains
-the original artifact commit), bump all Maven modules and
-`CITATION.cff` to the next patch `-SNAPSHOT`, update `release.properties`, and
-open the standard **Prepare for next development iteration** PR. This housekeeping
-failure does not invalidate an otherwise verified release.
+For fresh Maven releases, inspect the existing `release/prepare-next-*` branch
+and open the standard **Prepare for next development iteration** PR. Its
+already verified commits contain Maven's next-snapshot POMs followed by the
+matching citation and `.mvn/release-version.properties` update. Use the normal
+required checks and a merge commit. This housekeeping step does not invalidate
+an otherwise verified release.
+
+Historical 0.1.8 recovery prepares that metadata from reviewed `main`. It reads
+the version configuration at its historical path and moves it to
+`.mvn/release-version.properties` in the next-development PR. The immutable
+artifact and recovery ancestry checks still use the original exact allowlists;
+the configuration rename cannot be inserted into the preserved artifact or its
+reviewed recovery diff.
 
 ## Preserved Fresnel 0.1.8 numeric resume
 
-This is a deliberately incident-bound recovery in the existing `workflow_dispatch`
-chain. It does not repair the fresh publisher's direct `main` PATCH for future
-releases. Fresh publication still needs separate work to comply with the current
-PR-required default-branch rules. Keep the existing Maven verification, security,
-quality and coverage gates unchanged.
+This is an incident-bound recovery in the existing `workflow_dispatch` chain.
+Fresh releases follow the [Maven release procedure](maven-release.md) and bring
+next-development changes to `main` through a normal PR. Keep the existing Maven
+verification, security, quality and coverage gates unchanged.
 
 The original publisher created the annotated tag and uploaded both original
 assets to a draft, then failed because `releases/tags/0.1.8` returned 404. The

@@ -1,10 +1,9 @@
 name: Publish Release
 run-name: Publish Release ${{ inputs.release_version }} ${{ inputs.request_id }}
 
-# This workflow is dispatched by deploy-release.yml at the exact candidate
-# branch. Running the build in a separate workflow makes github.sha equal the
-# immutable release commit, so artifact and container provenance describe the
-# source that was actually built.
+# This workflow runs at the immutable commit tagged by Maven release:prepare.
+# Maven release:perform checks that tag out independently. The workflow SHA,
+# built source and attestations must describe the same release commit.
 
 on:
   workflow_dispatch:
@@ -68,8 +67,8 @@ jobs:
     environment: release
     permissions:
       contents: write
+      actions: read
       packages: write
-      pull-requests: write
       id-token: write
       attestations: write
     steps:
@@ -86,7 +85,8 @@ jobs:
           distribution: temurin
           cache: maven
 
-      - name: Validate candidate provenance and metadata
+      - name: Validate Maven tag and candidate provenance
+        id: provenance
         env:
           RELEASE_VERSION: ${{ inputs.release_version }}
           EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
@@ -98,100 +98,48 @@ jobs:
           EVENT_REF: ${{ github.ref }}
         run: |
           set -euo pipefail
-
-          if ! [[ "$RELEASE_VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
-            echo "::error::Release version '$RELEASE_VERSION' must use X.Y.Z"
-            exit 1
-          fi
-          if ! [[ "$REQUEST_ID" =~ ^[0-9]+-[0-9]+$ ]]; then
-            echo "::error::Unexpected release request identifier '$REQUEST_ID'"
-            exit 1
-          fi
-
-          EXPECTED_CANDIDATE_BRANCH="release/candidate-${RELEASE_VERSION}-${REQUEST_ID}"
-          if [[ "$CANDIDATE_BRANCH" != "$EXPECTED_CANDIDATE_BRANCH" ]]; then
-            echo "::error::Candidate branch '$CANDIDATE_BRANCH' must be '$EXPECTED_CANDIDATE_BRANCH'"
-            exit 1
-          fi
-
-          EXPECTED_REF="refs/heads/${CANDIDATE_BRANCH}"
-          if [[ "$EVENT_REF" != "$EXPECTED_REF" ]]; then
-            echo "::error::Publish workflow must run from $EXPECTED_REF, not $EVENT_REF"
-            exit 1
-          fi
-          if ! [[ "$EVENT_SHA" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::Candidate and expected main SHA must be full commit hashes"
-            exit 1
-          fi
-
-          LOCAL_SHA=$(git rev-parse HEAD)
-          PARENT_SHA=$(git rev-parse HEAD^)
-          REMOTE_MAIN_SHA=$(git ls-remote origin refs/heads/main | awk '{print $1}')
-          REMOTE_CANDIDATE_SHA=$(git ls-remote origin "$EXPECTED_REF" | awk '{print $1}')
-
-          if [[ "$LOCAL_SHA" != "$EVENT_SHA" || "$REMOTE_CANDIDATE_SHA" != "$EVENT_SHA" ]]; then
-            echo "::error::Candidate moved (event $EVENT_SHA, local $LOCAL_SHA, remote $REMOTE_CANDIDATE_SHA)"
-            exit 1
-          fi
-          if [[ "$PARENT_SHA" != "$EXPECTED_MAIN_SHA" ]]; then
-            echo "::error::Candidate parent $PARENT_SHA differs from expected main $EXPECTED_MAIN_SHA"
-            exit 1
-          fi
-          if [[ "$REMOTE_MAIN_SHA" != "$EXPECTED_MAIN_SHA" ]]; then
-            echo "::error::main moved before publication (expected $EXPECTED_MAIN_SHA, found $REMOTE_MAIN_SHA)"
-            exit 1
-          fi
-
-          ACTUAL_FILES=$(git diff --name-only "${EXPECTED_MAIN_SHA}..${EVENT_SHA}" | sort)
-          EXPECTED_FILES=$(printf '%s\n' \
-            CITATION.cff \
-            backend/pom.xml \
-            measurement-core/pom.xml \
-            optics-core/pom.xml \
-            pom.xml | sort)
-          if [[ "$ACTUAL_FILES" != "$EXPECTED_FILES" ]]; then
-            echo "::error::Candidate contains changes beyond release metadata"
-            diff -u <(printf '%s\n' "$EXPECTED_FILES") <(printf '%s\n' "$ACTUAL_FILES") || true
-            exit 1
-          fi
-
-          CURRENT=$(mvn -q -DforceStdout help:evaluate -Dexpression=project.version)
-          CITATION_VERSION=$(grep -E '^version:' CITATION.cff | head -1 | sed -E 's/^version:[[:space:]]*"?([^"]*)"?/\1/' || true)
-          SUGGESTED=$(grep -E '^next.release.version=' release.properties | head -1 | cut -d'=' -f2 | tr -d '[:space:]' || true)
-          if [[ "$CURRENT" != "$RELEASE_VERSION" || "$CITATION_VERSION" != "$RELEASE_VERSION" ]]; then
-            echo "::error::Candidate metadata does not match release $RELEASE_VERSION"
-            exit 1
-          fi
-          if [[ -z "$SUGGESTED" ]]; then
-            echo "::error::release.properties is missing a non-empty next.release.version value"
-            exit 1
-          fi
-          if [[ "$SUGGESTED" != "$RELEASE_VERSION" ]]; then
-            echo "::error::release.properties suggests $SUGGESTED instead of $RELEASE_VERSION"
-            exit 1
-          fi
+          [[ "$RELEASE_VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          [[ "$REQUEST_ID" =~ ^[0-9]+-[0-9]+$ ]]
+          [[ "$EVENT_SHA" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$CANDIDATE_BRANCH" = "release/candidate-${RELEASE_VERSION}-${REQUEST_ID}"
+          test "$EVENT_REF" = "refs/heads/${CANDIDATE_BRANCH}"
+          test "$(git rev-parse HEAD)" = "$EVENT_SHA"
+          test "$(git ls-remote origin "refs/heads/$CANDIDATE_BRANCH" | awk '{print $1}')" = "$EVENT_SHA"
+          test "$(git ls-remote origin refs/heads/main | awk '{print $1}')" = "$EXPECTED_MAIN_SHA"
+          test "$(git ls-remote origin "refs/tags/${RELEASE_VERSION}^{}" | awk '{print $1}')" = "$EVENT_SHA"
 
           plan_file="$RUNNER_TEMP/fresnel-publication-version-plan"
-          : > "$plan_file"
           python3 .github/scripts/release-version-plan.py \
-            --release "$RELEASE_VERSION" \
-            --next-development-version "$NEXT_SNAPSHOT" \
+            --release "$RELEASE_VERSION" --next-development-version "$NEXT_SNAPSHOT" \
             --github-output "$plan_file"
-          # The planner validates semantic format and that the next version is newer.
           source "$plan_file"
-          if [[ "$release" != "$RELEASE_VERSION" || "$next" != "$NEXT_SNAPSHOT" ]]; then
-            echo "::error::Protected publication received a non-canonical version plan"
-            exit 1
-          fi
-          if [[ "$MAINTENANCE_BRANCH" != "$maintenance_branch" ]]; then
-            echo "::error::Maintenance branch $MAINTENANCE_BRANCH must be $maintenance_branch"
-            exit 1
-          fi
+          test "$release" = "$RELEASE_VERSION"
+          test "$next" = "$NEXT_SNAPSHOT"
+          test "$maintenance_branch" = "$MAINTENANCE_BRANCH"
 
-          if git ls-remote --exit-code --tags origin "refs/tags/${RELEASE_VERSION}" >/dev/null 2>&1; then
-            echo "::error::Tag ${RELEASE_VERSION} already exists"
-            exit 1
-          fi
+          DEVELOPMENT_BRANCH="release/prepare-next-${NEXT_SNAPSHOT}"
+          DEVELOPMENT_SHA=$(git ls-remote origin "refs/heads/$DEVELOPMENT_BRANCH" | awk '{print $1}')
+          [[ "$DEVELOPMENT_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git fetch origin "$DEVELOPMENT_SHA"
+          python3 .github/scripts/maven-release-state.py candidate \
+            --baseline "$EXPECTED_MAIN_SHA" --candidate "$EVENT_SHA" \
+            --release-version "$RELEASE_VERSION" --tag "$RELEASE_VERSION"
+          python3 .github/scripts/maven-release-state.py development \
+            --candidate "$EVENT_SHA" --development "$DEVELOPMENT_SHA" \
+            --next-snapshot "$NEXT_SNAPSHOT"
+          echo "development_sha=$DEVELOPMENT_SHA" >> "$GITHUB_OUTPUT"
+
+          PREPARATION_RUN_ID="${REQUEST_ID%-*}"
+          PREPARATION_ATTEMPT="${REQUEST_ID##*-}"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${PREPARATION_RUN_ID}/attempts/${PREPARATION_ATTEMPT}" \
+            --jq '{head_sha, head_branch, path, event, run_attempt, repository: .repository.full_name, head_repository: .head_repository.full_name}' > "$RUNNER_TEMP/preparation-run.json"
+          jq -e --arg baseline "$EXPECTED_MAIN_SHA" --arg repo "$GITHUB_REPOSITORY" --argjson attempt "$PREPARATION_ATTEMPT" '
+            .head_sha == $baseline and .head_branch == "main" and
+            .path == ".github/workflows/deploy-release.yml" and
+            .event == "workflow_dispatch" and .run_attempt == $attempt and
+            .repository == $repo and .head_repository == $repo
+          ' "$RUNNER_TEMP/preparation-run.json" >/dev/null
+          echo "preparation_run_id=$PREPARATION_RUN_ID" >> "$GITHUB_OUTPUT"
 
       - name: Set up Node.js 20
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -205,22 +153,50 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
 
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: npm ci --legacy-peer-deps
+      - name: Restore original Maven prepare descriptor
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: maven-release-${{ inputs.release_version }}-${{ inputs.request_id }}
+          run-id: ${{ steps.provenance.outputs.preparation_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/maven-release-state
 
-      - name: Build and verify immutable candidate
-        run: mvn -B -ntp verify
+      - name: Perform release from the immutable Maven tag
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          NEXT_SNAPSHOT: ${{ inputs.next_snapshot }}
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/maven-release-state/release.properties" release.properties
+          grep -Fx "scm.tag=$RELEASE_VERSION" release.properties
+          grep -Fx 'completedPhase=end-release' release.properties
+          grep -Fx 'exec.pomFileName=pom.xml' release.properties
+          grep -Fx 'releaseStrategyId=default' release.properties
+          for MODULE in fresnel-parent optics-core measurement-core backend; do
+            grep -Fx "project.rel.org.fresnel\:${MODULE}=$RELEASE_VERSION" release.properties
+            grep -Fx "project.dev.org.fresnel\:${MODULE}=$NEXT_SNAPSHOT" release.properties
+          done
+          if grep -Eq '^exec.activateProfiles=.*no-frontend' release.properties; then
+            echo '::error::Release descriptor disables the frontend'
+            exit 1
+          fi
+          grep -Fx "scm.url=scm\:git\:https\://github.com/${GITHUB_REPOSITORY}.git" release.properties
+          mvn -B -ntp org.apache.maven.plugins:maven-release-plugin:3.3.1:perform \
+            -DconnectionUrl="scm:git:https://github.com/${GITHUB_REPOSITORY}.git" \
+            -Dgoals=verify \
+            -DreleaseProfiles=frontend,release-package \
+            -Darguments="-Dfresnel.e2e.skip=false"
+          test "$(git -C target/checkout rev-parse HEAD)" = "$GITHUB_SHA"
 
       - name: Prepare release assets
         run: |
           set -euo pipefail
           VERSION="${{ inputs.release_version }}"
           mkdir -p dist
-          JAR="backend/target/backend-${VERSION}.jar"
+          JAR="target/checkout/backend/target/backend-${VERSION}.jar"
           if [[ ! -f "$JAR" ]]; then
             echo "::error::Expected boot jar not found at $JAR"
-            ls -la backend/target || true
+            ls -la target/checkout/backend/target || true
             exit 1
           fi
           cp "$JAR" "dist/backend-${VERSION}.jar"
@@ -266,7 +242,7 @@ jobs:
         id: container_build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: .
+          context: target/checkout
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
@@ -300,27 +276,14 @@ jobs:
             echo "::error::Candidate branch moved during publication"
             exit 1
           fi
+          test "$(git ls-remote origin "refs/tags/${{ inputs.release_version }}^{}" | awk '{print $1}')" = "$CANDIDATE_SHA"
+          test "$(git ls-remote origin "refs/heads/release/prepare-next-${{ inputs.next_snapshot }}" | awk '{print $1}')" = "${{ steps.provenance.outputs.development_sha }}"
 
-      - name: Create annotated tag and draft release
+      - name: Create draft release for the Maven tag
         id: draft_release
         run: |
           set -euo pipefail
           VERSION="${{ inputs.release_version }}"
-          COMMIT_SHA="${{ github.sha }}"
-
-          TAG_SHA=$(gh api "repos/${{ github.repository }}/git/tags" \
-            --method POST \
-            -f tag="$VERSION" \
-            -f message="Release version $VERSION" \
-            -f object="$COMMIT_SHA" \
-            -f type="commit" \
-            --jq '.sha')
-
-          gh api "repos/${{ github.repository }}/git/refs" \
-            --method POST \
-            -f ref="refs/tags/${VERSION}" \
-            -f sha="$TAG_SHA"
-
           gh release create "$VERSION" \
             "dist/backend-${VERSION}.jar" \
             "dist/backend-${VERSION}.jar.sha256" \
@@ -332,28 +295,15 @@ jobs:
           RELEASE_ID=$(python3 .github/scripts/release-publication-state.py resolve-draft --release-version "$VERSION")
           echo "release_id=$RELEASE_ID" >> "$GITHUB_OUTPUT"
 
-      - name: Fast-forward main to candidate
+      - name: Promote attested container digest to latest
         env:
-          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
-          CANDIDATE_SHA: ${{ github.sha }}
+          IMAGE_DIGEST: ${{ steps.container_build.outputs.digest }}
         run: |
           set -euo pipefail
-          REMOTE_SHA=$(git ls-remote origin refs/heads/main | awk '{print $1}')
-          if [[ "$REMOTE_SHA" != "$EXPECTED_MAIN_SHA" ]]; then
-            echo "::error::main changed before promotion (expected $EXPECTED_MAIN_SHA, found $REMOTE_SHA)"
-            exit 1
-          fi
-          gh api "repos/${{ github.repository }}/git/refs/heads/main" \
-            --method PATCH \
-            -f sha="$CANDIDATE_SHA" \
-            -F force=false
-
-      - name: Promote container image to latest
-        run: |
-          VERSION="${{ inputs.release_version }}"
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           docker buildx imagetools create \
             --tag ghcr.io/carstenartur/fresnel:latest \
-            "ghcr.io/carstenartur/fresnel:${VERSION}"
+            "ghcr.io/carstenartur/fresnel@${IMAGE_DIGEST}"
 
       - name: Publish GitHub Release
         run: |
@@ -390,63 +340,28 @@ jobs:
         continue-on-error: true
         run: git push origin ":refs/heads/${{ inputs.candidate_branch }}"
 
-      - name: Prepare next development iteration
-        id: next_iteration
-        continue-on-error: true
+      - name: Report prepared next-development branch
         run: |
-          set -euo pipefail
-          RELEASE_COMMIT="${{ github.sha }}"
-          NEXT_VERSION="${{ inputs.next_snapshot }}"
-          NEXT_RELEASE="${NEXT_VERSION%-SNAPSHOT}"
-          BRANCH_NAME="release/prepare-next-${NEXT_VERSION}"
-
-          git checkout --detach "$RELEASE_COMMIT"
-          git reset --hard "$RELEASE_COMMIT"
-          git clean -fd
-          mvn versions:set -DnewVersion="$NEXT_VERSION" -DgenerateBackupPoms=false
-          python3 .github/scripts/update-citation.py --version "$NEXT_VERSION" --snapshot
-          if ! grep -q '^next.release.version=' release.properties; then
-            echo "::error::release.properties is missing next.release.version"
-            exit 1
-          fi
-          sed -i "s/^next.release.version=.*/next.release.version=${NEXT_RELEASE}/" release.properties
-
-          git checkout -B "$BRANCH_NAME"
-          git add pom.xml backend/pom.xml measurement-core/pom.xml optics-core/pom.xml CITATION.cff release.properties
-          git commit -m "Prepare for next development iteration ${NEXT_VERSION}"
-
-          if git ls-remote --exit-code --heads origin "$BRANCH_NAME" >/dev/null 2>&1; then
-            echo "::error::Next-development branch $BRANCH_NAME already exists; inspect it before retrying"
-            exit 1
-          fi
-          git push origin "$BRANCH_NAME"
-
-          cat > /tmp/pr_body.md << EOF
-          Automated PR to bump Maven and citation metadata to ${NEXT_VERSION} after release ${{ inputs.release_version }}.
-
-          ## Changes
-          - Bump Maven modules to ${NEXT_VERSION}
-          - Update CITATION.cff version to ${NEXT_VERSION}
-          - Update release.properties for the next release cycle
-          EOF
-
-          gh pr create \
-            --title "Prepare for next development iteration ${NEXT_VERSION}" \
-            --body-file /tmp/pr_body.md \
-            --base main \
-            --head "$BRANCH_NAME"
+          {
+            echo "## Maven release published"
+            echo
+            echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${{ inputs.release_version }}"
+            echo "Maven prepared the next development version on an isolated branch."
+            echo "Open a normal pull request so all required checks run before merging:"
+            echo "https://github.com/${GITHUB_REPOSITORY}/compare/main...release/prepare-next-${{ inputs.next_snapshot }}"
+            echo "The release workflow never writes directly to main."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report housekeeping failures
-        if: steps.maintenance.outcome == 'failure' || steps.cleanup.outcome == 'failure' || steps.next_iteration.outcome == 'failure'
+        if: steps.maintenance.outcome == 'failure' || steps.cleanup.outcome == 'failure'
         run: |
           {
             echo "## Release published with housekeeping warnings"
             echo
             echo "- Maintenance branch: ${{ steps.maintenance.outcome }}"
             echo "- Candidate cleanup: ${{ steps.cleanup.outcome }}"
-            echo "- Next-development PR: ${{ steps.next_iteration.outcome }}"
             echo
-            echo "The release itself is published and attested. Follow docs/release-recovery.md for failed housekeeping."
+            echo "The release itself is published and attested. Follow docs/maven-release.md for failed housekeeping."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Failure recovery summary
@@ -458,7 +373,7 @@ jobs:
             echo
             echo "Release $VERSION did not complete its core publication path."
             echo "Inspect the candidate branch, tag, draft release and versioned image."
-            echo "Follow docs/release-recovery.md before retrying."
+            echo "Follow docs/maven-release.md before retrying this fresh release."
           } >> "$GITHUB_STEP_SUMMARY"
 
 

@@ -251,10 +251,12 @@ captures and export a checksummed experiment bundle.
 
 ## Releases
 
-The release workflow validates version metadata, builds and tests the Java and
-frontend applications, publishes checksummed JAR/archive assets and builds the
+The release workflow uses the Maven Release Plugin to prepare the version tag
+and next development snapshot, then build and test the Java and frontend
+applications from that tag. It publishes checksummed assets and an attested
 container image. Native Windows and Linux packages are generated on matching
-runners.
+runners. See the [Maven release procedure](docs/maven-release.md) for dispatch,
+dry-run and next-development PR instructions.
 
 Each release can include:
 

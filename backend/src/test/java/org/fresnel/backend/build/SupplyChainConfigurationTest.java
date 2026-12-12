@@ -40,7 +40,7 @@ class SupplyChainConfigurationTest {
                 .start();
         String output = new String(process.getInputStream().readAllBytes(), UTF_8);
         assertThat(process.waitFor())
-                .as("Release metadata staging and candidate guards: %s", output)
+                .as("Maven release history, reactor metadata and tag guards: %s", output)
                 .isZero();
     }
 
@@ -156,11 +156,22 @@ class SupplyChainConfigurationTest {
                 "--next-development-version \"$NEXT_DEVELOPMENT_VERSION_INPUT\"",
                         "validated exact next development version",
                 "publish-release.yml", "separate immutable-candidate publication",
-                "Build and verify candidate with tests", "candidate test gate",
+                ".mvn/release-version.properties", "project configuration separate from Maven's descriptor",
+                "maven-release-state.py candidate", "candidate history and complete reactor validation",
+                "maven-release-state.py development", "next-development history validation",
+                "-DpushChanges=false", "local Maven preparation before publication",
+                "-DlocalCheckout=true", "dry-run verification from the local Maven tag",
+                "-Dfresnel.e2e.skip=false", "browser tests in the release build",
+                "actions/upload-artifact@", "original Maven prepare descriptor preservation",
+                "path: release.properties", "Maven-generated descriptor artifact",
+                "git push --atomic origin", "atomic isolated branches and Maven tag publication",
                 "gh run watch", "publication result propagation",
                 "release/candidate-", "isolated candidate branch"), errors);
+        requireMavenReleaseGoal(orchestrator, orchestratorContent, "prepare", errors);
+        requireMavenReleaseGoal(orchestrator, orchestratorContent, "perform", errors);
         rejectHumanReleaseVersionInput(orchestrator, orchestratorContent, errors);
         rejectTestSkips(orchestrator, orchestratorContent, errors);
+        rejectDirectMainWrites(orchestrator, orchestratorContent, errors);
 
         Path publisher = WORKFLOWS.resolve("publish-release.yml");
         String publisherContent = requireTokens(publisher, orderedMap(
@@ -171,9 +182,20 @@ class SupplyChainConfigurationTest {
                 "attest-build-provenance", "artifact provenance",
                 "provenance: mode=max", "container provenance",
                 "sbom: true", "container SBOM",
-                "ACTUAL_FILES", "version-only candidate validation",
-                "Fast-forward main to candidate", "non-force main promotion"), errors);
+                "maven-release-state.py candidate", "candidate history and complete reactor validation",
+                "maven-release-state.py development", "next-development history validation",
+                "actions/download-artifact@", "original Maven prepare descriptor restoration",
+                "run-id: ${{ steps.provenance.outputs.preparation_run_id }}", "descriptor tied to the preparation run",
+                "scm.tag=$RELEASE_VERSION", "descriptor tag binding",
+                "completedPhase=end-release", "completed Maven preparation",
+                "scm.url=scm\\:git\\:https\\://github.com/${GITHUB_REPOSITORY}.git", "canonical descriptor SCM URL",
+                "-Dfresnel.e2e.skip=false", "browser tests in the release build",
+                "test \"$(git -C target/checkout rev-parse HEAD)\" = \"$GITHUB_SHA\"", "perform checkout bound to the workflow commit",
+                "context: target/checkout", "container built from the performed Maven tag",
+                "--verify-tag", "GitHub release reuses the Maven tag"), errors);
+        requireMavenReleaseGoal(publisher, publisherContent, "perform", errors);
         rejectTestSkips(publisher, publisherContent, errors);
+        rejectDirectMainWrites(publisher, publisherContent, errors);
 
         Path packager = WORKFLOWS.resolve("release-package.yml");
         String packagerContent = requireTokens(packager, orderedMap(
@@ -234,9 +256,35 @@ class SupplyChainConfigurationTest {
             errors.add(workflow.getFileName()
                     + " contains 'skip_tests': production releases must never offer a test-skip path");
         }
-        if (content.contains("-DskipTests")) {
+        if (content.contains("-DskipTests") || content.contains("-Dmaven.test.skip")) {
             errors.add(workflow.getFileName()
-                    + " contains '-DskipTests': the release build must execute tests");
+                    + " contains a Maven test-skip argument: the release build must execute tests");
+        }
+    }
+
+    private static void requireMavenReleaseGoal(
+            Path workflow, String content, String goal, List<String> errors) {
+        Pattern invocation = Pattern.compile(
+                "\\bmvn\\s+[^\\r\\n]*org\\.apache\\.maven\\.plugins:maven-release-plugin:"
+                        + "[0-9]+\\.[0-9]+\\.[0-9]+:" + goal + "\\b");
+        if (content != null && !invocation.matcher(content).find()) {
+            errors.add(workflow.getFileName()
+                    + " must invoke the pinned Maven Release Plugin " + goal + " goal");
+        }
+    }
+
+    private static void rejectDirectMainWrites(
+            Path workflow, String content, List<String> errors) {
+        if (content == null) {
+            return;
+        }
+        String commands = content.replaceAll("\\\\\\r?\\n\\s*", " ");
+        Pattern pushMain = Pattern.compile(
+                "(?m)^\\s*(?:run:\\s*)?git\\s+push\\b[^\\r\\n]*(?:\\s|:)[\"']?"
+                        + "(?:refs/heads/)?main[\"']?(?=\\s|$)");
+        if (content.contains("/git/refs/heads/main") || pushMain.matcher(commands).find()) {
+            errors.add(workflow.getFileName()
+                    + " writes directly to main; next-development changes require the ordinary PR checks");
         }
     }
 

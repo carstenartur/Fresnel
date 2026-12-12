@@ -1,9 +1,9 @@
 name: Release
 run-name: Release ${{ github.run_id }}-${{ github.run_attempt }}
 
-# This workflow validates release metadata, creates the version-only candidate
-# commit and dispatches publish-release.yml at that exact commit. Publication and
-# attestations therefore run with github.sha equal to the source being released.
+# Maven owns the release POM commit, annotated tag and next-development POM
+# commit. All changes remain on release branches until a normal pull request is
+# merged. Publication runs at the exact immutable release commit.
 
 on:
   workflow_dispatch:
@@ -154,7 +154,7 @@ jobs:
           set -euo pipefail
           CURRENT=$(mvn -q -DforceStdout help:evaluate -Dexpression=project.version)
           CITATION_VERSION=$(grep -E '^version:' CITATION.cff | head -1 | sed -E 's/^version:[[:space:]]*"?([^"]*)"?/\1/' || true)
-          SUGGESTED=$(grep -E '^next.release.version=' release.properties | head -1 | cut -d'=' -f2 | tr -d '[:space:]' || true)
+          SUGGESTED=$(grep -E '^next.release.version=' .mvn/release-version.properties | head -1 | cut -d'=' -f2 | tr -d '[:space:]' || true)
 
           echo "current_version=${CURRENT}" >> "$GITHUB_OUTPUT"
           echo "citation_version=${CITATION_VERSION}" >> "$GITHUB_OUTPUT"
@@ -178,11 +178,11 @@ jobs:
           RELEASE="${CURRENT%-SNAPSHOT}"
 
           if [[ -z "$SUGGESTED" ]]; then
-            echo "::error::release.properties is missing a non-empty next.release.version value"
+            echo "::error::.mvn/release-version.properties is missing a non-empty next.release.version value"
             exit 1
           fi
           if [[ "$RELEASE" != "$SUGGESTED" ]]; then
-            echo "::error::Repository project version derives release $RELEASE, but release.properties contains $SUGGESTED"
+            echo "::error::Repository project version derives release $RELEASE, but .mvn/release-version.properties contains $SUGGESTED"
             exit 1
           fi
 
@@ -238,7 +238,8 @@ jobs:
 
   candidate:
     if: ${{ inputs.resume_release_id == '' }}
-    name: Prepare and validate candidate
+    name: Prepare Maven release
+    environment: release
     needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 150
@@ -271,60 +272,64 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
 
-      - name: Create release metadata commit
-        run: |
-          set -euo pipefail
-          mvn versions:set \
-            -DnewVersion=${{ needs.preflight.outputs.release_version }} \
-            -DgenerateBackupPoms=false
-          python3 .github/scripts/update-citation.py \
-            --version "${{ needs.preflight.outputs.release_version }}"
-          git add pom.xml backend/pom.xml measurement-core/pom.xml optics-core/pom.xml CITATION.cff
-          git commit -m "Release version ${{ needs.preflight.outputs.release_version }}"
-
-      - name: Validate candidate diff
+      - name: Prepare release with Maven Release Plugin
         id: candidate
         env:
           STARTING_SHA: ${{ needs.preflight.outputs.starting_sha }}
+          RELEASE_VERSION: ${{ needs.preflight.outputs.release_version }}
+          NEXT_SNAPSHOT: ${{ needs.preflight.outputs.next_snapshot }}
         run: |
           set -euo pipefail
-          CANDIDATE_SHA=$(git rev-parse HEAD)
-          PARENT_SHA=$(git rev-parse HEAD^)
-          if [[ "$PARENT_SHA" != "$STARTING_SHA" ]]; then
-            echo "::error::Candidate parent $PARENT_SHA differs from $STARTING_SHA"
-            exit 1
+          git switch -c "release/prepare-${RELEASE_VERSION}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+          # Maven commits POMs itself; citation metadata must already be in the
+          # source tree when the plugin creates its immutable release tag.
+          python3 .github/scripts/update-citation.py --version "$RELEASE_VERSION"
+          git add CITATION.cff CITATION.md .mvn/release-version.properties
+          if ! git diff --cached --quiet; then
+            git commit -m "Prepare citation for release ${RELEASE_VERSION}"
           fi
 
-          ACTUAL_FILES=$(git diff --name-only "${STARTING_SHA}..${CANDIDATE_SHA}" | sort)
-          EXPECTED_FILES=$(printf '%s\n' \
-            CITATION.cff \
-            backend/pom.xml \
-            measurement-core/pom.xml \
-            optics-core/pom.xml \
-            pom.xml | sort)
-          if [[ "$ACTUAL_FILES" != "$EXPECTED_FILES" ]]; then
-            echo "::error::Release candidate contains changes beyond version metadata"
-            diff -u <(printf '%s\n' "$EXPECTED_FILES") <(printf '%s\n' "$ACTUAL_FILES") || true
-            exit 1
-          fi
+          mvn -B -ntp org.apache.maven.plugins:maven-release-plugin:3.3.1:prepare \
+            -DreleaseVersion="$RELEASE_VERSION" \
+            -DdevelopmentVersion="$NEXT_SNAPSHOT" \
+            -Dtag="$RELEASE_VERSION" \
+            -Dresume=false -DpushChanges=false \
+            -Darguments="-Dfresnel.e2e.skip=false"
 
+          CANDIDATE_SHA=$(git rev-parse "${RELEASE_VERSION}^{commit}")
+          python3 .github/scripts/update-citation.py --version "$NEXT_SNAPSHOT" --snapshot
+          printf 'next.release.version=%s\n' "${NEXT_SNAPSHOT%-SNAPSHOT}" > .mvn/release-version.properties
+          git add CITATION.cff CITATION.md .mvn/release-version.properties
+          git commit -m "Prepare citation for ${NEXT_SNAPSHOT}"
+          DEVELOPMENT_SHA=$(git rev-parse HEAD)
+
+          python3 .github/scripts/maven-release-state.py candidate \
+            --baseline "$STARTING_SHA" --candidate "$CANDIDATE_SHA" \
+            --release-version "$RELEASE_VERSION" --tag "$RELEASE_VERSION"
+          python3 .github/scripts/maven-release-state.py development \
+            --candidate "$CANDIDATE_SHA" --development "$DEVELOPMENT_SHA" \
+            --next-snapshot "$NEXT_SNAPSHOT"
+          test -z "$(git status --porcelain)"
           echo "sha=$CANDIDATE_SHA" >> "$GITHUB_OUTPUT"
+          echo "development_sha=$DEVELOPMENT_SHA" >> "$GITHUB_OUTPUT"
 
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: npm ci --legacy-peer-deps
+      - name: Perform local release for dry run
+        if: ${{ inputs.dry_run }}
+        run: |
+          mvn -B -ntp org.apache.maven.plugins:maven-release-plugin:3.3.1:perform \
+            -DlocalCheckout=true -Dgoals=verify \
+            -DreleaseProfiles=frontend,release-package \
+            -Darguments="-Dfresnel.e2e.skip=false"
 
-      - name: Build and verify candidate with tests
-        run: mvn -B -ntp verify
-
-      - name: Revalidate main before dispatch
+      - name: Revalidate main before publication
         env:
           EXPECTED_MAIN_SHA: ${{ needs.preflight.outputs.starting_sha }}
         run: |
           set -euo pipefail
           REMOTE_SHA=$(git ls-remote origin refs/heads/main | awk '{print $1}')
           if [[ "$REMOTE_SHA" != "$EXPECTED_MAIN_SHA" ]]; then
-            echo "::error::main moved while candidate was tested (expected $EXPECTED_MAIN_SHA, found $REMOTE_SHA)"
+            echo "::error::main moved while Maven prepared the release"
             exit 1
           fi
 
@@ -332,19 +337,44 @@ jobs:
         if: ${{ inputs.dry_run }}
         run: |
           {
-            echo "## Dry run completed"
+            echo "## Maven release dry run completed"
             echo
-            echo "Candidate ${{ steps.candidate.outputs.sha }} was built and tested locally."
-            echo "No branch, tag, release, attestation or package was published."
+            echo "Maven prepare and perform verified the local release tag."
+            echo "Candidate: ${{ steps.candidate.outputs.sha }}"
+            echo "No remote branch, tag, release or image was changed."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Push immutable candidate branch
+      - name: Preserve Maven prepare descriptor
+        if: ${{ !inputs.dry_run }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: maven-release-${{ needs.preflight.outputs.release_version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release.properties
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Push Maven tag and isolated release branches
         if: ${{ !inputs.dry_run }}
         id: branch
+        env:
+          RELEASE_VERSION: ${{ needs.preflight.outputs.release_version }}
+          NEXT_SNAPSHOT: ${{ needs.preflight.outputs.next_snapshot }}
+          CANDIDATE_SHA: ${{ steps.candidate.outputs.sha }}
+          DEVELOPMENT_SHA: ${{ steps.candidate.outputs.development_sha }}
         run: |
           set -euo pipefail
-          BRANCH_NAME="release/candidate-${{ needs.preflight.outputs.release_version }}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          git push origin "HEAD:refs/heads/${BRANCH_NAME}"
+          BRANCH_NAME="release/candidate-${RELEASE_VERSION}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          DEVELOPMENT_BRANCH="release/prepare-next-${NEXT_SNAPSHOT}"
+          for REF in "refs/heads/$BRANCH_NAME" "refs/heads/$DEVELOPMENT_BRANCH" "refs/tags/$RELEASE_VERSION"; do
+            if git ls-remote --exit-code origin "$REF" >/dev/null 2>&1; then
+              echo "::error::$REF already exists; inspect the preserved release before retrying"
+              exit 1
+            fi
+          done
+          git push --atomic origin \
+            "${CANDIDATE_SHA}:refs/heads/${BRANCH_NAME}" \
+            "${DEVELOPMENT_SHA}:refs/heads/${DEVELOPMENT_BRANCH}" \
+            "refs/tags/${RELEASE_VERSION}:refs/tags/${RELEASE_VERSION}"
           echo "name=$BRANCH_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Dispatch protected publication workflow
@@ -403,7 +433,9 @@ jobs:
             echo "## Publication completed"
             echo
             echo "Candidate: ${{ steps.candidate.outputs.sha }}"
-            echo "Protected workflow run: ${{ steps.dispatch.outputs.run_id }}"
+            echo "Publication workflow run: ${{ steps.dispatch.outputs.run_id }}"
+            echo "Next development: https://github.com/${GITHUB_REPOSITORY}/compare/main...release/prepare-next-${{ needs.preflight.outputs.next_snapshot }}"
+            echo "Open and merge the prepared branch through the normal PR checks."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Candidate recovery summary
@@ -413,7 +445,7 @@ jobs:
             echo "## Candidate recovery required"
             echo
             echo "The candidate branch may remain for diagnosis."
-            echo "Follow docs/release-recovery.md before retrying."
+            echo "Follow docs/maven-release.md before retrying a fresh release."
           } >> "$GITHUB_STEP_SUMMARY"
 
 

@@ -8,3 +8,11 @@ target/
 # Python helper scripts used by release automation
 __pycache__/
 *.py[cod]
+
+# Temporary descriptors and POMs from the Maven Release Plugin
+/release.properties
+pom.xml.releaseBackup
+pom.xml.tag
+pom.xml.next
+pom.xml.branch
+release-pom.xml
