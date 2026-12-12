@@ -45,6 +45,19 @@ class SupplyChainConfigurationTest {
     }
 
     @Test
+    void releasePackagesCompleteOnlyForTheVerifiedPublishedTag() throws IOException, InterruptedException {
+        Process process = new ProcessBuilder(
+                "python3", ".github/scripts/test-complete-release-packages.py")
+                .directory(ROOT.toFile())
+                .redirectErrorStream(true)
+                .start();
+        String output = new String(process.getInputStream().readAllBytes(), UTF_8);
+        assertThat(process.waitFor())
+                .as("Published-release package completion and retry states: %s", output)
+                .isZero();
+    }
+
+    @Test
     void immutableSupplyChainAndReleaseInvariantsArePartOfMavenVerify() throws IOException {
         List<String> errors = new ArrayList<>();
 
@@ -159,6 +172,7 @@ class SupplyChainConfigurationTest {
                 ".mvn/release-version.properties", "project configuration separate from Maven's descriptor",
                 "maven-release-state.py candidate", "candidate history and complete reactor validation",
                 "maven-release-state.py development", "next-development history validation",
+                "complete-release-packages.py", "explicit verified package completion after publication",
                 "-DpushChanges=false", "local Maven preparation before publication",
                 "-DlocalCheckout=true", "dry-run verification from the local Maven tag",
                 "-Dfresnel.e2e.skip=false", "browser tests in the release build",
@@ -205,13 +219,6 @@ class SupplyChainConfigurationTest {
                 "refs/tags/${TAG}", "immutable-tag package execution",
                 "Attach files to GitHub Release", "explicit release attachment step"), errors);
         rejectTestSkips(packager, packagerContent, errors);
-
-        Path completer = WORKFLOWS.resolve("complete-release.yml");
-        requireTokens(completer, orderedMap(
-                "workflows: [Publish Release]", "completion tied to publication workflow",
-                "UPSTREAM_HEAD_SHA", "exact release-commit correlation",
-                "release-package.yml", "platform package completion",
-                "--ref \"$RELEASE_TAG\"", "package dispatch from the immutable release tag"), errors);
     }
 
     private static String requireTokens(

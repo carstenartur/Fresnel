@@ -66,8 +66,9 @@ Coverage, E2E, Maven Site and packaging checks.
    maintenance branch and removes the candidate branch. Open and merge the
    already prepared next-SNAPSHOT branch through the ordinary PR checks. Use a
    merge commit to preserve Maven's release-tag ancestry.
-7. **Complete Release** matches the published tag to the exact publication
-   workflow commit and dispatches **Release Packages** at that tag. After the
+7. **Release** explicitly verifies the published tag against the publication
+   workflow commit, dispatches **Release Packages** at that tag and waits for its
+   attachment job. After the
    read-only ZIP, tar.gz, MSI and Debian builds pass, review the protected
    `publish-packages` deployment so the verified files can be attached.
 
@@ -311,9 +312,9 @@ settings and reviewer approval remain separate from artifact verification.
    rebuild, re-attestation, tag creation, main update or preserved-ref deletion.
 7. After core publication, resume explicitly dispatches and waits for the existing
    `release-package.yml` at unchanged tag `0.1.8`, with deterministic request ID
-   `recovery-0.1.8-41279261127`. The unchanged **Complete Release** matcher compares
-   its upstream control SHA with the peeled artifact tag SHA, finds no match, and
-   skips automatic package dispatch for this recovery. Existing successful or
+   `recovery-0.1.8-41279261127`. This explicit resume path is independent of the
+   removed **Complete Release** event hook and still runs when the resume
+   publisher is dispatched independently. Existing successful or
    running package requests are reused. Completed unsuccessful requests report
    their run URL, status and conclusion without retrying or admitting them.
    Diagnose them separately and obtain explicit authorization for any normal
