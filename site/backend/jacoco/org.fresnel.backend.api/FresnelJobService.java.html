@@ -236,7 +236,7 @@ public class FresnelJobService {
 <span class="fc" id="L236">            case &quot;variable-line-grating&quot; -&gt; VariableLineGratingRequest.class;</span>
 <span class="fc" id="L237">            case &quot;background-oriented-schlieren&quot; -&gt; BosTargetRequest.class;</span>
 <span class="fc" id="L238">            case &quot;display-photometric-stereo&quot; -&gt; DisplayGeometry.class;</span>
-<span class="pc" id="L239">            default -&gt; throw new IllegalArgumentException(&quot;Unknown plugin id: &quot; + pluginId);</span>
+<span class="nc" id="L239">            default -&gt; throw new IllegalArgumentException(&quot;Unknown plugin id: &quot; + pluginId);</span>
         };
 
         Object request;
@@ -387,7 +387,7 @@ public class FresnelJobService {
 <span class="fc" id="L387">            case &quot;variable-line-grating&quot; -&gt; GRATING_PARAMETER_FIELDS;</span>
 <span class="fc" id="L388">            case &quot;background-oriented-schlieren&quot; -&gt; BOS_PARAMETER_FIELDS;</span>
 <span class="fc" id="L389">            case &quot;display-photometric-stereo&quot; -&gt; DisplayPhotometryController.FIELDS;</span>
-<span class="pc" id="L390">            default -&gt; throw new IllegalArgumentException(&quot;Unknown plugin id: &quot; + pluginId);</span>
+<span class="nc" id="L390">            default -&gt; throw new IllegalArgumentException(&quot;Unknown plugin id: &quot; + pluginId);</span>
         };
 <span class="fc" id="L392">        rejectUnknownFields(parameters, fields, &quot;parameters&quot;);</span>
 <span class="fc bfc" id="L393" title="All 4 branches covered.">        switch (pluginId) {</span>

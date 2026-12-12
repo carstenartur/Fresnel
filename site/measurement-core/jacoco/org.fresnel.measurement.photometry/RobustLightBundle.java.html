@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang=""><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RobustLightBundle.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Fresnel Measurement Core</a> &gt; <a href="index.source.html" class="el_package">org.fresnel.measurement.photometry</a> &gt; <span class="el_source">RobustLightBundle.java</span></div><h1>RobustLightBundle.java</h1><pre class="source lang-java linenums">package org.fresnel.measurement.photometry;
 
+import de.regelsuche.sdk.optimization.MeasurementPlanning;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -15,64 +19,85 @@ public final class RobustLightBundle {
     private RobustLightBundle() {}
 
     public static byte[] generate(DisplayGeometry geometry) {
-<span class="fc" id="L18">        var bytes = new ByteArrayOutputStream();</span>
-<span class="fc" id="L19">        try (var archive = new ZipOutputStream(bytes)) {</span>
-<span class="fc" id="L20">            var lights = new StringBuilder(&quot;id\tx\ty\tz\n&quot;);</span>
-<span class="fc" id="L21">            var patterns = new StringBuilder(&quot;id\tscreenXmm\tscreenYmm\tdiameterMm\tpixelSha256\n&quot;);</span>
-<span class="fc" id="L22">            var hashes = new HashSet&lt;String&gt;();</span>
+<span class="fc" id="L22">        var bytes = new ByteArrayOutputStream();</span>
+<span class="fc" id="L23">        try (var archive = new ZipOutputStream(bytes)) {</span>
+<span class="fc" id="L24">            var lights = new StringBuilder(&quot;id\tx\ty\tz\n&quot;);</span>
+<span class="fc" id="L25">            var patterns = new StringBuilder(&quot;id\tscreenXmm\tscreenYmm\tdiameterMm\tpixelSha256\n&quot;);</span>
+<span class="fc" id="L26">            var hashes = new HashSet&lt;String&gt;();</span>
+<span class="fc" id="L27">            var candidates = new ArrayList&lt;MeasurementPlanning.Light&gt;();</span>
 
-<span class="fc bfc" id="L24" title="All 2 branches covered.">            for (String reference : new String[]{&quot;dark&quot;, &quot;flat&quot;}) {</span>
-<span class="fc" id="L25">                entry(archive, reference + &quot;.png&quot;);</span>
-<span class="fc" id="L26">                archive.write(DisplayIlluminationSequenceGenerator.png(geometry, reference));</span>
-<span class="fc" id="L27">                archive.closeEntry();</span>
+<span class="fc bfc" id="L29" title="All 2 branches covered.">            for (String reference : new String[]{&quot;dark&quot;, &quot;flat&quot;}) {</span>
+<span class="fc" id="L30">                entry(archive, reference + &quot;.png&quot;);</span>
+<span class="fc" id="L31">                archive.write(DisplayIlluminationSequenceGenerator.png(geometry, reference));</span>
+<span class="fc" id="L32">                archive.closeEntry();</span>
             }
-<span class="fc bfc" id="L29" title="All 2 branches covered.">            for (int i = 0; i &lt; 8; i++) {</span>
-<span class="fc bfc" id="L30" title="All 2 branches covered.">                boolean inner = i &lt; 4;</span>
-<span class="fc bfc" id="L31" title="All 2 branches covered.">                String id = (inner ? &quot;inner-&quot; : &quot;outer-&quot;) + (i % 4 + 1);</span>
-<span class="fc bfc" id="L32" title="All 2 branches covered.">                double radius = inner ? 0.23 : 0.40;</span>
-<span class="fc bfc" id="L33" title="All 2 branches covered.">                double angle = StrictMath.toRadians(90 * (i % 4) + (inner ? 0 : 28));</span>
-<span class="fc" id="L34">                var pattern = DisplayIlluminationSequenceGenerator.directional(geometry, id,</span>
-<span class="fc" id="L35">                        radius * geometry.screenWidthMm() * StrictMath.cos(angle),</span>
-<span class="fc" id="L36">                        radius * geometry.screenHeightMm() * StrictMath.sin(angle));</span>
-<span class="fc" id="L37">                byte[] pixels = DisplayIlluminationSequenceGenerator.raster(geometry, pattern);</span>
-<span class="fc" id="L38">                String hash = DisplayIlluminationSequenceGenerator.pixelHash(geometry, pixels);</span>
-<span class="pc bpc" id="L39" title="1 of 4 branches missed.">                if (!hasLitPixel(pixels) || !hashes.add(hash))</span>
-<span class="fc" id="L40">                    throw new IllegalArgumentException(&quot;The screen raster cannot resolve all eight light patches. Increase its resolution.&quot;);</span>
-<span class="fc" id="L41">                entry(archive, id + &quot;.png&quot;);</span>
-<span class="fc" id="L42">                DisplayIlluminationSequenceGenerator.writePng(geometry, pixels, archive);</span>
-<span class="fc" id="L43">                archive.closeEntry();</span>
-<span class="fc" id="L44">                var direction = pattern.direction();</span>
-<span class="fc" id="L45">                double weight = pattern.relativeIntensity();</span>
-<span class="fc" id="L46">                lights.append(String.format(Locale.ROOT, &quot;%s\t%.9f\t%.9f\t%.9f\n&quot;, id,</span>
-<span class="fc" id="L47">                        weight * direction.x(), weight * direction.y(), weight * direction.z()));</span>
-<span class="fc" id="L48">                patterns.append(id).append('\t').append(pattern.screenXmm()).append('\t')</span>
-<span class="fc" id="L49">                        .append(pattern.screenYmm()).append('\t').append(pattern.diameterMm()).append('\t')</span>
-<span class="fc" id="L50">                        .append(hash).append('\n');</span>
+<span class="fc bfc" id="L34" title="All 2 branches covered.">            for (int i = 0; i &lt; 8; i++) {</span>
+<span class="fc bfc" id="L35" title="All 2 branches covered.">                boolean inner = i &lt; 4;</span>
+<span class="fc bfc" id="L36" title="All 2 branches covered.">                String id = (inner ? &quot;inner-&quot; : &quot;outer-&quot;) + (i % 4 + 1);</span>
+<span class="fc bfc" id="L37" title="All 2 branches covered.">                double radius = inner ? 0.23 : 0.40;</span>
+<span class="fc bfc" id="L38" title="All 2 branches covered.">                double angle = StrictMath.toRadians(90 * (i % 4) + (inner ? 0 : 28));</span>
+<span class="fc" id="L39">                var pattern = DisplayIlluminationSequenceGenerator.directional(geometry, id,</span>
+<span class="fc" id="L40">                        radius * geometry.screenWidthMm() * StrictMath.cos(angle),</span>
+<span class="fc" id="L41">                        radius * geometry.screenHeightMm() * StrictMath.sin(angle));</span>
+<span class="fc" id="L42">                byte[] pixels = DisplayIlluminationSequenceGenerator.raster(geometry, pattern);</span>
+<span class="fc" id="L43">                String hash = DisplayIlluminationSequenceGenerator.pixelHash(geometry, pixels);</span>
+<span class="pc bpc" id="L44" title="1 of 4 branches missed.">                if (!hasLitPixel(pixels) || !hashes.add(hash))</span>
+<span class="fc" id="L45">                    throw new IllegalArgumentException(&quot;The screen raster cannot resolve all eight light patches. Increase its resolution.&quot;);</span>
+<span class="fc" id="L46">                entry(archive, id + &quot;.png&quot;);</span>
+<span class="fc" id="L47">                DisplayIlluminationSequenceGenerator.writePng(geometry, pixels, archive);</span>
+<span class="fc" id="L48">                archive.closeEntry();</span>
+<span class="fc" id="L49">                var direction = pattern.direction();</span>
+<span class="fc" id="L50">                double weight = pattern.relativeIntensity();</span>
+<span class="fc" id="L51">                String x = coefficient(weight * direction.x());</span>
+<span class="fc" id="L52">                String y = coefficient(weight * direction.y());</span>
+<span class="fc" id="L53">                String z = coefficient(weight * direction.z());</span>
+<span class="fc" id="L54">                lights.append(id).append('\t').append(x).append('\t').append(y).append('\t').append(z).append('\n');</span>
+<span class="fc" id="L55">                candidates.add(MeasurementPlanning.Light.decimal(id, new BigDecimal(x), new BigDecimal(y), new BigDecimal(z)));</span>
+<span class="fc" id="L56">                patterns.append(id).append('\t').append(pattern.screenXmm()).append('\t')</span>
+<span class="fc" id="L57">                        .append(pattern.screenYmm()).append('\t').append(pattern.diameterMm()).append('\t')</span>
+<span class="fc" id="L58">                        .append(hash).append('\n');</span>
             }
-<span class="fc" id="L52">            writeText(archive, &quot;lights.tsv&quot;, lights.toString());</span>
-<span class="fc" id="L53">            writeText(archive, &quot;patterns.tsv&quot;, patterns.toString());</span>
-<span class="fc" id="L54">            writeText(archive, &quot;setup.txt&quot;, &quot;display-photometric-stereo/two-ring-1\n&quot; + geometry + &quot;\n&quot;);</span>
-<span class="nc" id="L55">        } catch (IOException e) {</span>
-<span class="nc" id="L56">            throw new UncheckedIOException(e);</span>
-<span class="fc" id="L57">        }</span>
-<span class="fc" id="L58">        return bytes.toByteArray();</span>
+<span class="fc" id="L60">            writeText(archive, &quot;lights.tsv&quot;, lights.toString());</span>
+<span class="fc" id="L61">            writeText(archive, &quot;plan.tsv&quot;, selectPlan(candidates));</span>
+<span class="fc" id="L62">            writeText(archive, &quot;patterns.tsv&quot;, patterns.toString());</span>
+<span class="fc" id="L63">            writeText(archive, &quot;setup.txt&quot;, &quot;display-photometric-stereo/two-ring-1\n&quot; + geometry + &quot;\n&quot;);</span>
+<span class="nc" id="L64">        } catch (IOException e) {</span>
+<span class="nc" id="L65">            throw new UncheckedIOException(e);</span>
+<span class="fc" id="L66">        }</span>
+<span class="fc" id="L67">        return bytes.toByteArray();</span>
+    }
+
+    private static String coefficient(double value) {
+<span class="fc" id="L71">        return String.format(Locale.ROOT, &quot;%.9f&quot;, value);</span>
+    }
+
+    private static String selectPlan(List&lt;MeasurementPlanning.Light&gt; candidates) {
+<span class="fc" id="L75">        var result = MeasurementPlanning.selectLights(candidates);</span>
+<span class="pc bpc" id="L76" title="1 of 2 branches missed.">        var plan = new StringBuilder(&quot;status\t&quot;).append(result.best().isPresent() ? &quot;OPTIMUM&quot; : &quot;NO_ROBUST_PLAN&quot;)</span>
+<span class="fc" id="L77">                .append(&quot;\nsubsets\t&quot;).append(result.subsets())</span>
+<span class="fc" id="L78">                .append(&quot;\nrobust\t&quot;).append(result.robust()).append('\n');</span>
+<span class="fc" id="L79">        result.best().ifPresent(best -&gt; {</span>
+<span class="fc" id="L80">            plan.append(&quot;worstInverseInfinityNorm\t&quot;).append(best.worstInverseInfinityNorm()).append('\n');</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">            for (var id : best.lightIds()) plan.append(&quot;light\t&quot;).append(id).append('\n');</span>
+<span class="fc" id="L82">        });</span>
+<span class="fc" id="L83">        return plan.toString();</span>
     }
 
     private static boolean hasLitPixel(byte[] pixels) {
-<span class="fc bfc" id="L62" title="All 4 branches covered.">        for (byte sample : pixels) if (sample != 0) return true;</span>
-<span class="fc" id="L63">        return false;</span>
+<span class="fc bfc" id="L87" title="All 4 branches covered.">        for (byte sample : pixels) if (sample != 0) return true;</span>
+<span class="fc" id="L88">        return false;</span>
     }
 
     private static void entry(ZipOutputStream archive, String name) throws IOException {
-<span class="fc" id="L67">        var entry = new ZipEntry(name);</span>
-<span class="fc" id="L68">        entry.setTimeLocal(LocalDateTime.of(2000, 1, 1, 0, 0));</span>
-<span class="fc" id="L69">        archive.putNextEntry(entry);</span>
-<span class="fc" id="L70">    }</span>
+<span class="fc" id="L92">        var entry = new ZipEntry(name);</span>
+<span class="fc" id="L93">        entry.setTimeLocal(LocalDateTime.of(2000, 1, 1, 0, 0));</span>
+<span class="fc" id="L94">        archive.putNextEntry(entry);</span>
+<span class="fc" id="L95">    }</span>
 
     private static void writeText(ZipOutputStream archive, String name, String contents) throws IOException {
-<span class="fc" id="L73">        entry(archive, name);</span>
-<span class="fc" id="L74">        archive.write(contents.getBytes(StandardCharsets.UTF_8));</span>
-<span class="fc" id="L75">        archive.closeEntry();</span>
-<span class="fc" id="L76">    }</span>
+<span class="fc" id="L98">        entry(archive, name);</span>
+<span class="fc" id="L99">        archive.write(contents.getBytes(StandardCharsets.UTF_8));</span>
+<span class="fc" id="L100">        archive.closeEntry();</span>
+<span class="fc" id="L101">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.16.202610240946</span></div></body></html>

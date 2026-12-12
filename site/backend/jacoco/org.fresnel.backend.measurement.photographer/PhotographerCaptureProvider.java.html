@@ -79,7 +79,7 @@ public final class PhotographerCaptureProvider implements CaptureProvider {
 <span class="pc bpc" id="L79" title="2 of 3 branches missed.">            var state = switch (ex.code()) {</span>
 <span class="fc" id="L80">                case AUTHENTICATION_FAILED -&gt; HealthState.AUTHENTICATION_FAILED;</span>
 <span class="nc" id="L81">                case INCOMPATIBLE -&gt; HealthState.INCOMPATIBLE;</span>
-<span class="pc" id="L82">                default -&gt; HealthState.DISCONNECTED;</span>
+<span class="nc" id="L82">                default -&gt; HealthState.DISCONNECTED;</span>
             };
 <span class="fc" id="L84">            return new Health(state, Instant.now(), ex.messageCode());</span>
 <span class="nc" id="L85">        } catch (IllegalArgumentException ex) {</span>

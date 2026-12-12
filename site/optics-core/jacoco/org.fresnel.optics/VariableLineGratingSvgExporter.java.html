@@ -187,7 +187,7 @@ public final class VariableLineGratingSvgExporter {
 <span class="pc bpc" id="L187" title="2 of 3 branches missed.">        String quantity = switch (p.axisQuantity()) {</span>
 <span class="fc" id="L188">            case PITCH_UM -&gt; compact(pitchMm * 1000.0) + &quot; µm&quot;;</span>
 <span class="nc" id="L189">            case LINES_PER_MM -&gt; compact(1.0 / pitchMm) + &quot; lines/mm&quot;;</span>
-<span class="pc" id="L190">            case DEVICE_DOTS_PER_PERIOD -&gt; compact(pitchMm * dpi / Units.INCH_MM) + &quot; dots/period&quot;;</span>
+<span class="nc" id="L190">            case DEVICE_DOTS_PER_PERIOD -&gt; compact(pitchMm * dpi / Units.INCH_MM) + &quot; dots/period&quot;;</span>
         };
 <span class="fc" id="L192">        return new AxisLabel(position, quantity);</span>
     }

@@ -186,15 +186,15 @@ public final class OpenAiExperimentCopilotProvider implements ExperimentCopilotP
 <span class="pc bpc" id="L186" title="2 of 3 branches missed.">        String code = switch (status) {</span>
 <span class="nc" id="L187">            case 401, 403 -&gt; &quot;AUTHENTICATION_FAILED&quot;;</span>
 <span class="fc" id="L188">            case 429 -&gt; &quot;QUOTA_OR_RATE_LIMIT&quot;;</span>
-<span class="pc bnc" id="L189" title="All 2 branches missed.">            default -&gt; status &gt;= 500 ? &quot;PROVIDER_UNAVAILABLE&quot; : &quot;PROVIDER_REJECTED_REQUEST&quot;;</span>
-        };
+<span class="nc bnc" id="L189" title="All 2 branches missed.">            default -&gt; status &gt;= 500 ? &quot;PROVIDER_UNAVAILABLE&quot; : &quot;PROVIDER_REJECTED_REQUEST&quot;;</span>
+<span class="fc" id="L190">        };</span>
 <span class="pc bpc" id="L191" title="2 of 3 branches missed.">        String message = switch (status) {</span>
 <span class="nc" id="L192">            case 401, 403 -&gt; &quot;OpenAI rejected the configured API credentials.&quot;;</span>
 <span class="fc" id="L193">            case 429 -&gt; &quot;OpenAI quota or rate limits currently prevent a proposal.&quot;;</span>
 <span class="nc bnc" id="L194" title="All 2 branches missed.">            default -&gt; status &gt;= 500</span>
 <span class="nc" id="L195">                    ? &quot;OpenAI is temporarily unavailable.&quot;</span>
-<span class="pc" id="L196">                    : &quot;OpenAI rejected the structured proposal request.&quot;;</span>
-        };
+<span class="nc" id="L196">                    : &quot;OpenAI rejected the structured proposal request.&quot;;</span>
+<span class="fc" id="L197">        };</span>
         // Never include the upstream body: it can contain request details and is not
         // needed by clients. The classified status is sufficient and secret-safe.
 <span class="fc" id="L200">        return new CopilotProviderException(code, message + &quot; (HTTP &quot; + status + &quot;)&quot;);</span>

@@ -82,7 +82,7 @@ public class MeasurementSessions implements UploadCaptureSource&lt;MeasurementSe
 <span class="fc" id="L82">                    valid = String.format(Locale.ROOT, &quot;light-%02d&quot;, i + 1).equals(lights.get(i));</span>
 <span class="fc" id="L83">                yield valid;</span>
             }
-<span class="pc" id="L85">            default -&gt; false;</span>
+<span class="nc" id="L85">            default -&gt; false;</span>
         };
 <span class="fc bfc" id="L87" title="All 2 branches covered.">        if (!ok) throw bad(&quot;Unsupported plugin or capture steps&quot;);</span>
 <span class="fc" id="L88">    }</span>

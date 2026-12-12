@@ -389,7 +389,7 @@ public class PluginSchemaService {
 <span class="nc" id="L389">            case &quot;number&quot; -&gt; value.isNumber();</span>
 <span class="nc" id="L390">            case &quot;integer&quot; -&gt; value.isIntegralNumber();</span>
 <span class="nc" id="L391">            case &quot;boolean&quot; -&gt; value.isBoolean();</span>
-<span class="pc" id="L392">            default -&gt; false;</span>
+<span class="nc" id="L392">            default -&gt; false;</span>
         };
 <span class="pc bpc" id="L394" title="1 of 2 branches missed.">        if (!compatible) {</span>
 <span class="nc" id="L395">            throw new IllegalStateException(path + &quot; does not match parameter type &quot; + type);</span>

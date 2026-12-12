@@ -109,7 +109,7 @@ import java.util.Set;
 <span class="nc" id="L109">                case 409 -&gt; FailureCode.CONFLICT;</span>
 <span class="nc" id="L110">                case 408, 429, 502, 503, 504 -&gt; FailureCode.TRANSIENT_IO;</span>
 <span class="nc" id="L111">                case 404 -&gt; FailureCode.UNAVAILABLE;</span>
-<span class="pc" id="L112">                default -&gt; FailureCode.INCOMPATIBLE;</span>
+<span class="nc" id="L112">                default -&gt; FailureCode.INCOMPATIBLE;</span>
             };
         };
 <span class="fc" id="L115">        String detail = Set.of(&quot;RECOVERY_REQUIRED&quot;, &quot;IDEMPOTENCY_CONFLICT&quot;, &quot;STEP_ALREADY_TRIGGERED&quot;,</span>
