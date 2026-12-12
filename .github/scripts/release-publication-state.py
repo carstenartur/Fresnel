@@ -20,6 +20,8 @@ import time
 import xml.etree.ElementTree as ET
 
 METADATA = frozenset({'pom.xml', 'backend/pom.xml', 'measurement-core/pom.xml', 'optics-core/pom.xml', 'CITATION.cff'})
+RELEASE_CONFIG = '.mvn/release-version.properties'
+LEGACY_RELEASE_CONFIG = 'release.properties'
 RECOVERY_PATHS = frozenset({'.github/workflows/deploy-release.yml', '.github/workflows/publish-release.yml',
                           '.github/scripts/release-publication-state.py', '.github/scripts/test-release-publication-state.py',
                           'docs/release-recovery.md'})
@@ -393,8 +395,10 @@ class Adapter:
 
     def validate_next_iteration(self, reviewed_main, head, next_snapshot):
         require(git(self.repo, 'rev-list', '--parents', '-n', '1', head).split()[1:] == [reviewed_main], 'existing next-development branch must start at reviewed main')
-        changed = set(git(self.repo, 'diff', '--name-only', reviewed_main, head).splitlines())
-        require(changed == METADATA | {'release.properties'}, 'next-development branch has unexpected changes')
+        source_config = self.version_configuration_path(reviewed_main)
+        changed = set(git(self.repo, 'diff', '--no-renames', '--name-only', reviewed_main, head).splitlines())
+        require(changed == METADATA | {source_config, RELEASE_CONFIG}, 'next-development branch has unexpected changes')
+        require(self.version_configuration_path(head) == RELEASE_CONFIG, 'next-development configuration must use the dedicated Maven configuration path')
         for path in METADATA:
             source = git(self.repo, 'show', f'{reviewed_main}:{path}')
             target = git(self.repo, 'show', f'{head}:{path}')
@@ -407,10 +411,17 @@ class Adapter:
                 # Valid YAML scalars may be quoted or unquoted.
                 target = re.sub(r'^version:.*$', 'version: "' + next_snapshot + '"', target, flags=re.M)
             require(target == expected, f'existing next-development branch has unexpected edits in {path}')
-        props = git(self.repo, 'show', f'{head}:release.properties')
-        source_props = git(self.repo, 'show', f'{reviewed_main}:release.properties')
+        props = git(self.repo, 'show', f'{head}:{RELEASE_CONFIG}')
+        source_props = git(self.repo, 'show', f'{reviewed_main}:{source_config}')
         expected_props = re.sub(r'^next.release.version=.*$', 'next.release.version=' + next_snapshot.removesuffix('-SNAPSHOT'), source_props, flags=re.M)
         require(props == expected_props, 'next release property contains unexpected changes')
+
+    def version_configuration_path(self, commit):
+        # The preserved artifact predates the rename. Its exact five-file and
+        # recovery-only ancestry guards above deliberately remain unchanged.
+        paths = git(self.repo, 'ls-tree', '-r', '--name-only', commit, '--', RELEASE_CONFIG, LEGACY_RELEASE_CONFIG).splitlines()
+        require(len(paths) == 1, 'expected exactly one tracked next-release configuration')
+        return paths[0]
 
     def prepare_next_iteration(self, reviewed_main, next_snapshot):
         branch = 'release/prepare-next-' + next_snapshot
@@ -435,11 +446,16 @@ class Adapter:
             self.command(['git', 'checkout', '-b', branch, reviewed_main])
             self.command(['mvn', 'versions:set', '-DnewVersion=' + next_snapshot, '-DgenerateBackupPoms=false'])
             self.command(['python3', '.github/scripts/update-citation.py', '--version', next_snapshot, '--snapshot'])
-            path = self.repo / 'release.properties'
-            text = path.read_text()
+            source_config = self.version_configuration_path(reviewed_main)
+            source_path = self.repo / source_config
+            path = self.repo / RELEASE_CONFIG
+            text = source_path.read_text()
             require(re.search(r'^next.release.version=', text, re.M) is not None, 'missing next.release.version')
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(re.sub(r'^next.release.version=.*$', 'next.release.version=' + next_snapshot.removesuffix('-SNAPSHOT'), text, flags=re.M))
-            self.command(['git', 'add', *sorted(METADATA), 'release.properties'])
+            if source_config != RELEASE_CONFIG:
+                source_path.unlink()
+            self.command(['git', 'add', *sorted(METADATA | {source_config, RELEASE_CONFIG})])
             self.command(['git', 'commit', '-m', 'Prepare for next development iteration ' + next_snapshot])
             self.validate_next_iteration(reviewed_main, git(self.repo, 'rev-parse', 'HEAD'), next_snapshot)
             self.main_lease(reviewed_main)

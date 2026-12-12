@@ -591,6 +591,54 @@ class AdapterBoundaryTest(PublicationStateTest):
             with self.assertRaisesRegex(ValueError,'state changed'): self.resume()
         self.assertEqual([],self.writes())
 
+    def next_configuration(self, text):
+        legacy = self.repo / 'release.properties'
+        if legacy.exists():
+            legacy.unlink()
+        target = self.repo / '.mvn/release-version.properties'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+
+    def test_housekeeping_migrates_only_the_historical_version_configuration(self):
+        self.adapter.prepare_next_iteration(self.main, '0.1.9-SNAPSHOT')
+        self.assertEqual('next.release.version=0.1.9',
+                         self.git('show', 'HEAD:.mvn/release-version.properties'))
+        self.assertEqual('', self.git('ls-tree', '--name-only', 'HEAD', '--', 'release.properties'))
+        self.assertEqual('next.release.version=0.1.8', self.git('show', self.candidate + ':release.properties'))
+        M.validate_reviewed_ancestry(self.repo, self.candidate, self.main, self.expected)
+
+    def test_housekeeping_accepts_the_already_renamed_configuration(self):
+        self.next_configuration('next.release.version=0.1.8\n')
+        self.commit('move version configuration')
+        source = self.git('rev-parse', 'HEAD')
+        for name in M.METADATA:
+            path = self.repo / name
+            path.write_text(path.read_text().replace('0.1.8', '0.1.9-SNAPSHOT'))
+        self.next_configuration('next.release.version=0.1.9\n')
+        self.commit('next metadata')
+        self.adapter.validate_next_iteration(source, self.git('rev-parse', 'HEAD'), '0.1.9-SNAPSHOT')
+
+    def test_housekeeping_preserves_comments_when_git_detects_a_configuration_rename(self):
+        comment = '# Auto-updated by release workflow - do not edit manually\n'
+        (self.repo / 'release.properties').write_text(comment + 'next.release.version=0.1.8\n')
+        self.commit('commented historical configuration')
+        source = self.git('rev-parse', 'HEAD')
+        for name in M.METADATA:
+            path = self.repo / name
+            path.write_text(path.read_text().replace('0.1.8', '0.1.9-SNAPSHOT'))
+        self.next_configuration(comment + 'next.release.version=0.1.9\n')
+        self.commit('next metadata with configuration rename')
+        head = self.git('rev-parse', 'HEAD')
+        self.assertRegex(self.git('diff', '--name-status', '--find-renames', source, head),
+                         r'(?m)^R[0-9]+\trelease\.properties\t\.mvn/release-version\.properties$')
+        self.adapter.validate_next_iteration(source, head, '0.1.9-SNAPSHOT')
+
+    def test_renaming_configuration_cannot_expand_the_preserved_artifact_recovery_scope(self):
+        self.next_configuration('next.release.version=0.1.8\n')
+        self.commit('unrelated configuration move')
+        with self.assertRaisesRegex(ValueError, 'non-recovery'):
+            M.validate_reviewed_ancestry(self.repo, self.candidate, self.git('rev-parse', 'HEAD'), self.expected)
+
     def test_housekeeping_existing_reviewed_pr_is_idempotent(self):
         self.release.update(draft=False,published_at='2026-11-02T00:00:00Z')
         self.latest=True
@@ -598,7 +646,7 @@ class AdapterBoundaryTest(PublicationStateTest):
         for name in M.METADATA:
             path=self.repo/name
             path.write_text(path.read_text().replace('0.1.8','0.1.9-SNAPSHOT'))
-        (self.repo/'release.properties').write_text('next.release.version=0.1.9\n')
+        self.next_configuration('next.release.version=0.1.9\n')
         self.commit('next development iteration')
         self.next_head=self.git('rev-parse','HEAD')
         self.git('checkout','-q','main')
@@ -789,7 +837,7 @@ class AdapterBoundaryTest(PublicationStateTest):
             path=self.repo/name
             path.write_text(path.read_text().replace('0.1.8','0.1.9-SNAPSHOT'))
         (self.repo/'CITATION.cff').write_text('version: 99.0.0-SNAPSHOT\n')
-        (self.repo/'release.properties').write_text('next.release.version=0.1.9\n')
+        self.next_configuration('next.release.version=0.1.9\n')
         self.commit('wrong next citation')
         with self.assertRaisesRegex(ValueError,'CITATION.cff'):
             self.adapter.validate_next_iteration(self.main,self.git('rev-parse','HEAD'),'0.1.9-SNAPSHOT')
@@ -799,7 +847,7 @@ class AdapterBoundaryTest(PublicationStateTest):
         for name in M.METADATA:
             path=self.repo/name
             path.write_text(path.read_text().replace('0.1.8','0.1.9-SNAPSHOT'))
-        (self.repo/'release.properties').write_text('next.release.version=0.1.9\nunsafe.option=true\n')
+        self.next_configuration('next.release.version=0.1.9\nunsafe.option=true\n')
         self.commit('unexpected next properties')
         with self.assertRaisesRegex(ValueError,'property'):
             self.adapter.validate_next_iteration(self.main,self.git('rev-parse','HEAD'),'0.1.9-SNAPSHOT')
