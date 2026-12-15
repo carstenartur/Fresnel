@@ -27,3 +27,20 @@ keywords:
   - react
   - typescript
   - docker
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.20838658"
+    description: "Software archive across all releases"
+references:
+  - type: software
+    title: "Regelsuche"
+    authors:
+      - family-names: Hammer
+        given-names: Carsten
+    doi: "10.5281/zenodo.20951899"
+  - type: software
+    title: "Regelsuche optimization SDK 0.5.5-preview.2"
+    authors:
+      - family-names: Hammer
+        given-names: Carsten
+    url: "https://github.com/carstenartur/Regelsuche/tree/f43e25ddb7141f2b0fd257b02e343622c894ad0c/maven"

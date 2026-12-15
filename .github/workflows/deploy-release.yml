@@ -200,6 +200,10 @@ jobs:
           echo "next_snapshot=${next}" >> "$GITHUB_OUTPUT"
           echo "maintenance_branch=${maintenance_branch}" >> "$GITHUB_OUTPUT"
 
+      - name: Verify software citations and Zenodo references
+        if: ${{ inputs.resume_release_id == '' }}
+        run: mvn --batch-mode --no-transfer-progress -f .github/citation/pom.xml test
+
       - name: Validate project and citation versions
         if: ${{ inputs.resume_release_id == '' }}
         run: |

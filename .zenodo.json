@@ -1,0 +1,51 @@
+{
+  "title": "Fresnel",
+  "upload_type": "software",
+  "description": "Open platform for computational diffractive optics, printable Fresnel zone plates, holograms, optical validation and manufacturing-oriented exports.",
+  "creators": [
+    {
+      "name": "Hammer, Carsten",
+      "orcid": "0009-0005-1047-6381"
+    }
+  ],
+  "license": "MIT",
+  "access_right": "open",
+  "keywords": [
+    "fresnel-lens",
+    "zone-plate",
+    "diffractive-optics",
+    "computational-optics",
+    "computer-generated-holography",
+    "hologram",
+    "optical-simulation",
+    "printable-optics",
+    "optical-validation",
+    "gerchberg-saxton",
+    "fft",
+    "spring-boot",
+    "react",
+    "typescript",
+    "docker"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/carstenartur/Fresnel",
+      "relation": "isSupplementTo",
+      "scheme": "url",
+      "resource_type": "software"
+    },
+    {
+      "identifier": "10.5281/zenodo.20951899",
+      "relation": "references",
+      "scheme": "doi",
+      "resource_type": "software"
+    },
+    {
+      "identifier": "https://github.com/carstenartur/Regelsuche/tree/f43e25ddb7141f2b0fd257b02e343622c894ad0c/maven",
+      "relation": "references",
+      "scheme": "url",
+      "resource_type": "software"
+    }
+  ],
+  "notes": "The Regelsuche project DOI covers multiple releases. The pinned Maven archive identifies the exact 0.5.5-preview.2 SDK used by Fresnel 0.1.9."
+}
