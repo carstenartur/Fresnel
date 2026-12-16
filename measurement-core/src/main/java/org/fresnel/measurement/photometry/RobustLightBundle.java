@@ -5,18 +5,84 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.HexFormat;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /** Opt-in two-ring calibration patterns and the corresponding linear, camera-frame light matrix. */
 public final class RobustLightBundle {
+    public static final String VERSION = "display-photometric-stereo/robust-six-1";
+
+    /** The six actual captures, exact matrix and planner evidence used by the scanner. */
+    public record Plan(DisplayIlluminationSequenceGenerator.Manifest manifest,
+                       List<MeasurementPlanning.Light> lights, String worstInverseInfinityNorm,
+                       long subsets, long robust) {
+        public Plan { lights = List.copyOf(lights); }
+    }
+
     private RobustLightBundle() {}
+
+    /** Ambient is fitted by the four-parameter model, so this sequence needs no separate dark frame. */
+    public static Plan plan(DisplayGeometry geometry) {
+        var candidates = new ArrayList<MeasurementPlanning.Light>();
+        var patterns = new ArrayList<DisplayIlluminationSequenceGenerator.Pattern>();
+        var hashes = new HashSet<String>();
+        for (int i = 0; i < 8; i++) {
+            var pattern = candidatePattern(geometry, i);
+            byte[] pixels = DisplayIlluminationSequenceGenerator.raster(geometry, pattern);
+            String hash = DisplayIlluminationSequenceGenerator.pixelHash(geometry, pixels);
+            if (!hasLitPixel(pixels) || !hashes.add(hash))
+                throw new IllegalArgumentException("The screen raster cannot resolve all eight light patches. Increase its resolution.");
+            patterns.add(new DisplayIlluminationSequenceGenerator.Pattern(pattern.id(), pattern.role(),
+                    pattern.screenXmm(), pattern.screenYmm(), pattern.diameterMm(), pattern.direction(),
+                    pattern.relativeIntensity(), hash));
+            candidates.add(light(pattern));
+        }
+        var search = MeasurementPlanning.selectLights(candidates);
+        var best = search.best().orElseThrow(() -> new IllegalArgumentException("NO_ROBUST_PLAN"));
+        var selected = patterns.stream().filter(p -> best.lightIds().contains(p.id())).toList();
+        MessageDigest hash;
+        try { hash = MessageDigest.getInstance("SHA-256"); }
+        catch (NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+        hash.update((VERSION + "\n" + geometry + "\n").getBytes(StandardCharsets.UTF_8));
+        for (var pattern : selected) {
+            hash.update((pattern.id() + "\n" + pattern.pixelSha256() + "\n").getBytes(StandardCharsets.UTF_8));
+        }
+        // A conservative condition bound for the augmented four-column matrix, not the legacy
+        // three-column spectral condition number. The exact amplification bound is exposed separately.
+        double maximumRow = best.lights().stream().mapToDouble(l -> 1 + Math.abs(value(l.x()))
+                + Math.abs(value(l.y())) + Math.abs(value(l.z()))).max().orElseThrow();
+        var manifest = new DisplayIlluminationSequenceGenerator.Manifest(VERSION,
+                HexFormat.of().formatHex(hash.digest()),
+                "Screen centers: right/up as seen facing the monitor. Normals: camera image right/up, +Z toward camera.",
+                geometry, maximumRow * value(best.worstInverseInfinityNorm()), selected);
+        return new Plan(manifest, best.lights(), best.worstInverseInfinityNorm().toString(), search.subsets(), search.robust());
+    }
+
+    /** Render the same two-ring raster as the archive and executable plan. */
+    public static byte[] png(DisplayGeometry geometry, String patternId) {
+        if ("dark".equals(patternId) || "flat".equals(patternId))
+            return DisplayIlluminationSequenceGenerator.png(geometry, patternId);
+        for (int i = 0; i < 8; i++) {
+            var pattern = candidatePattern(geometry, i);
+            if (!pattern.id().equals(patternId)) continue;
+            try (var out = new ByteArrayOutputStream()) {
+                DisplayIlluminationSequenceGenerator.writePng(geometry,
+                        DisplayIlluminationSequenceGenerator.raster(geometry, pattern), out);
+                return out.toByteArray();
+            } catch (IOException e) { throw new UncheckedIOException(e); }
+        }
+        throw new IllegalArgumentException("Unknown illumination pattern: " + patternId);
+    }
 
     public static byte[] generate(DisplayGeometry geometry) {
         var bytes = new ByteArrayOutputStream();
@@ -32,13 +98,8 @@ public final class RobustLightBundle {
                 archive.closeEntry();
             }
             for (int i = 0; i < 8; i++) {
-                boolean inner = i < 4;
-                String id = (inner ? "inner-" : "outer-") + (i % 4 + 1);
-                double radius = inner ? 0.23 : 0.40;
-                double angle = StrictMath.toRadians(90 * (i % 4) + (inner ? 0 : 28));
-                var pattern = DisplayIlluminationSequenceGenerator.directional(geometry, id,
-                        radius * geometry.screenWidthMm() * StrictMath.cos(angle),
-                        radius * geometry.screenHeightMm() * StrictMath.sin(angle));
+                var pattern = candidatePattern(geometry, i);
+                String id = pattern.id();
                 byte[] pixels = DisplayIlluminationSequenceGenerator.raster(geometry, pattern);
                 String hash = DisplayIlluminationSequenceGenerator.pixelHash(geometry, pixels);
                 if (!hasLitPixel(pixels) || !hashes.add(hash))
@@ -69,6 +130,27 @@ public final class RobustLightBundle {
 
     private static String coefficient(double value) {
         return String.format(Locale.ROOT, "%.9f", value);
+    }
+
+    private static DisplayIlluminationSequenceGenerator.Pattern candidatePattern(DisplayGeometry geometry, int i) {
+        boolean inner = i < 4;
+        String id = (inner ? "inner-" : "outer-") + (i % 4 + 1);
+        double radius = inner ? .23 : .40;
+        double angle = StrictMath.toRadians(90 * (i % 4) + (inner ? 0 : 28));
+        return DisplayIlluminationSequenceGenerator.directional(geometry, id,
+                radius * geometry.screenWidthMm() * StrictMath.cos(angle),
+                radius * geometry.screenHeightMm() * StrictMath.sin(angle));
+    }
+
+    private static MeasurementPlanning.Light light(DisplayIlluminationSequenceGenerator.Pattern pattern) {
+        return MeasurementPlanning.Light.decimal(pattern.id(),
+                new BigDecimal(coefficient(pattern.relativeIntensity() * pattern.direction().x())),
+                new BigDecimal(coefficient(pattern.relativeIntensity() * pattern.direction().y())),
+                new BigDecimal(coefficient(pattern.relativeIntensity() * pattern.direction().z())));
+    }
+
+    private static double value(MeasurementPlanning.Ratio ratio) {
+        return new BigDecimal(ratio.numerator()).divide(new BigDecimal(ratio.denominator()), MathContext.DECIMAL128).doubleValue();
     }
 
     private static String selectPlan(List<MeasurementPlanning.Light> candidates) {

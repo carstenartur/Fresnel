@@ -32,7 +32,8 @@ class MeasurementBundles {
                 byte[] job = documents.job(view.plan());
                 var capture = CaptureEvidence.read(sessions.dir(owner,id),sessions.json);
                 if (capture != null) capture.verify(view.plan(), view.assets());
-                byte[] report = documents.report(view.plan(), view.assets(), job != null, capture);
+                byte[] report = documents.report(view.plan(), view.assets(), job != null, capture,
+                        reconstructionSdkVersion(owner, id, view));
                 byte[] manifest = sessions.json.writeValueAsBytes(new Manifest(1, view.plan(), new TreeMap<>(view.assets()),
                         job == null ? null : hash(job), hash(report), capture));
                 add(zip, "manifest.json", new ByteArrayInputStream(manifest));
@@ -48,6 +49,23 @@ class MeasurementBundles {
             }
         } finally { lock.unlock(); }
     }
+
+    private String reconstructionSdkVersion(String owner, UUID id, View view) throws IOException {
+        if (!"ROBUST_SIX".equals(view.parameters().path("method").asString(""))
+                || !view.assets().containsKey("result")) return null;
+        var source = sessions.source(owner, id, "result");
+        var output = new ByteArrayOutputStream();
+        try (var input = Files.newInputStream(source.path())) { copy(input, output, RESULT_BYTES); }
+        byte[] bytes = output.toByteArray();
+        if (bytes.length != source.asset().byteLength() || !hash(bytes).equals(source.asset().sha256()))
+            throw conflict("Stored result checksum no longer agrees with the experiment");
+        var version = sessions.json.readTree(bytes).path("sdkVersion");
+        // Never substitute today's runtime for missing historical provenance. Limit the
+        // display value to Maven-version characters before embedding it in Markdown.
+        return version.isString() && version.asString().matches("[0-9][A-Za-z0-9.+-]{0,63}")
+                ? version.asString() : "not recorded";
+    }
+
     private static void add(ZipOutputStream zip, String path, InputStream data) throws IOException {
         var entry = new ZipEntry(path);
         entry.setTimeLocal(java.time.LocalDateTime.of(2000,1,1,0,0));

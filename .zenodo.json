@@ -35,6 +35,12 @@
       "resource_type": "software"
     },
     {
+      "identifier": "10.5281/zenodo.25141550",
+      "relation": "references",
+      "scheme": "doi",
+      "resource_type": "software"
+    },
+    {
       "identifier": "10.5281/zenodo.20951899",
       "relation": "references",
       "scheme": "doi",
@@ -47,5 +53,5 @@
       "resource_type": "software"
     }
   ],
-  "notes": "The Regelsuche project DOI covers multiple releases. The pinned Maven archive identifies the exact 0.5.5-preview.2 SDK used by Fresnel 0.1.9."
+  "notes": "The current source uses Regelsuche 0.5.5 from Maven Central, identified by its release DOI. The Regelsuche project DOI covers multiple releases. The pinned Maven archive identifies the historical 0.5.5-preview.2 SDK used by Fresnel 0.1.9."
 }

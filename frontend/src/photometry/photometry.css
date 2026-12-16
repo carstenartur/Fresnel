@@ -14,3 +14,15 @@
   transition: none;
   background: black;
 }
+.robust-mapping { width:100%; border-collapse:collapse; }
+.robust-mapping th,.robust-mapping td,.robust-result th,.robust-result td { padding:.5rem; border:1px solid #78849955; text-align:left; vertical-align:top; }
+.robust-mapping input[type=file] { display:block; max-width:100%; }
+.robust-exposure-thumbnail { display:block; max-width:120px; max-height:90px; object-fit:contain; margin-top:.4rem; }
+.robust-region-preview { position:relative; width:100%; }
+.robust-region-preview img { display:block; width:100%; height:auto; }
+.robust-region-preview div { position:absolute; border:2px solid #ffd54b; box-sizing:border-box; pointer-events:none; }
+.robust-result canvas { display:block; width:100%; height:auto; image-rendering:pixelated; background:#393d44; cursor:crosshair; }
+.robust-result table { width:100%; border-collapse:collapse; }
+.robust-evidence { padding:.75rem; border-left:4px solid #d5a333; background:#d5a33314; }
+.robust-legend { display:flex; flex-wrap:wrap; gap:.75rem; list-style:none; padding:0; }
+.robust-legend span { display:inline-block; width:.9rem; height:.9rem; margin-right:.35rem; }

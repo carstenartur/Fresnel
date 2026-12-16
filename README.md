@@ -274,6 +274,8 @@ See [LICENSE](LICENSE).
 
 Use the [project DOI](https://doi.org/10.5281/zenodo.20838658) for all versions. For reproducibility cite the release used, for example [Fresnel 0.1.9](https://doi.org/10.5281/zenodo.25124152).
 
+The current source uses the stable [Regelsuche 0.5.5](https://doi.org/10.5281/zenodo.25141550) optimization SDK from Maven Central for six-exposure planning and reconstruction. See the [migration and compatibility evidence](docs/testing/regelsuche-0.5.5-migration.md).
+
 Fresnel 0.1.9 used [Regelsuche](https://doi.org/10.5281/zenodo.20951899) via the [SDK 0.5.5-preview.2 archive](https://github.com/carstenartur/Regelsuche/tree/f43e25ddb7141f2b0fd257b02e343622c894ad0c/maven). Cite this pinned preview for that experiment.
 
 See [citation guidance](CITATION.md) for the release checks.

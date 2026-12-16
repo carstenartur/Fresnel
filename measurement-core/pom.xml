@@ -16,19 +16,13 @@
     </description>
 
     <properties>
-        <regelsuche.sdk.version>0.5.5-preview.2</regelsuche.sdk.version>
-        <regelsuche.sdk.repository>https://raw.githubusercontent.com/carstenartur/Regelsuche/f43e25ddb7141f2b0fd257b02e343622c894ad0c/maven/</regelsuche.sdk.repository>
+        <regelsuche.sdk.version>0.5.5</regelsuche.sdk.version>
     </properties>
 
     <repositories>
         <repository>
             <id>central</id>
             <url>https://repo.maven.apache.org/maven2</url>
-            <snapshots><enabled>false</enabled></snapshots>
-        </repository>
-        <repository>
-            <id>regelsuche-sdk-releases</id>
-            <url>${regelsuche.sdk.repository}</url>
             <releases><checksumPolicy>fail</checksumPolicy></releases>
             <snapshots><enabled>false</enabled></snapshots>
         </repository>

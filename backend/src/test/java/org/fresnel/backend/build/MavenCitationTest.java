@@ -1,4 +1,4 @@
-package org.fresnel.citation;
+package org.fresnel.backend.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -22,12 +22,28 @@ import org.junit.jupiter.api.Test;
 
 /** Offline release checks against reviewed Zenodo records. No network or credentials needed. */
 class MavenCitationTest {
+    private static final Path ROOT = findRepositoryRoot();
     private static final String CONCEPT = "10.5281/zenodo.20838658";
     private static final String ARCHIVE = "10.5281/zenodo.25124152";
     private static final String RELEASE = "0.1.9";
+    private static final String SDK_VERSION = "0.5.5";
+    private static final String SDK_ARCHIVE = "10.5281/zenodo.25141550";
     private static final Map<String, String> SOURCES = Map.of(
+            SDK_ARCHIVE, "software",
             "10.5281/zenodo.20951899", "software",
             "https://github.com/carstenartur/Regelsuche/tree/f43e25ddb7141f2b0fd257b02e343622c894ad0c/maven", "software");
+
+    private static Path findRepositoryRoot() {
+        Path current = Path.of("").toAbsolutePath().normalize();
+        while (current != null) {
+            if (Files.isRegularFile(current.resolve("CITATION.cff"))
+                    && Files.isRegularFile(current.resolve("measurement-core/pom.xml"))) {
+                return current;
+            }
+            current = current.getParent();
+        }
+        throw new IllegalStateException("Could not locate the Fresnel repository root");
+    }
 
     private static String pom(Path file, String expression) throws Exception {
         var factory = DocumentBuilderFactory.newInstance();
@@ -43,7 +59,7 @@ class MavenCitationTest {
 
     @Test
     void softwareIdentity() throws Exception {
-        Path root = Path.of(".");
+        Path root = ROOT;
         JsonNode cff = parse(new ObjectMapper(new YAMLFactory()), root.resolve("CITATION.cff"));
         JsonNode archive = parse(new ObjectMapper(), root.resolve(".zenodo.json"));
         assertEquals("software", archive.path("upload_type").asText());
@@ -66,7 +82,7 @@ class MavenCitationTest {
 
     @Test
     void referenceTargetsAndBadges() throws Exception {
-        Path root = Path.of(".");
+        Path root = ROOT;
         JsonNode cff = parse(new ObjectMapper(new YAMLFactory()), root.resolve("CITATION.cff"));
         JsonNode archive = parse(new ObjectMapper(), root.resolve(".zenodo.json"));
         verifyLinks(root, cff, archive);
@@ -74,7 +90,7 @@ class MavenCitationTest {
 
     @Test
     void rejectsWrongVersionDoiAndRelation() throws Exception {
-        Path root = Path.of(".");
+        Path root = ROOT;
         JsonNode cff = parse(new ObjectMapper(new YAMLFactory()), root.resolve("CITATION.cff"));
         JsonNode archive = parse(new ObjectMapper(), root.resolve(".zenodo.json"));
         verifyLinks(root, cff, archive);
@@ -130,13 +146,19 @@ class MavenCitationTest {
 
     @Test
     void sdkMatchesCitedSource() throws Exception {
-        Path module = Path.of("measurement-core/pom.xml");
+        Path module = ROOT.resolve("measurement-core/pom.xml");
         String dependency = "dependencies/dependency[groupId='io.github.carstenartur'"
                 + " and artifactId='regelsuche-optimization-sdk']";
         assertEquals("${regelsuche.sdk.version}", pom(module, dependency + "/version"));
-        assertEquals("0.5.5-preview.2", pom(module, "properties/regelsuche.sdk.version"));
-        assertEquals("https://raw.githubusercontent.com/carstenartur/Regelsuche/"
-                + "f43e25ddb7141f2b0fd257b02e343622c894ad0c/maven/",
-                pom(module, "properties/regelsuche.sdk.repository"));
+        assertEquals(SDK_VERSION, pom(module, "properties/regelsuche.sdk.version"));
+        assertEquals("", pom(module, "properties/regelsuche.sdk.repository"));
+        assertEquals("https://repo.maven.apache.org/maven2",
+                pom(module, "repositories/repository[id='central']/url"));
+        assertEquals("", pom(module, "repositories/repository[id!='central']/url"));
+        JsonNode cff = parse(new ObjectMapper(new YAMLFactory()), ROOT.resolve("CITATION.cff"));
+        JsonNode sdk = java.util.stream.StreamSupport.stream(cff.path("references").spliterator(), false)
+                .filter(ref -> SDK_ARCHIVE.equals(ref.path("doi").asText()))
+                .findFirst().orElseThrow();
+        assertEquals(SDK_VERSION, sdk.path("version").asText());
     }
 }

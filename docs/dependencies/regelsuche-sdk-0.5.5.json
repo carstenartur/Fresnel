@@ -1,0 +1,179 @@
+{
+  "verifiedDate": "2026-12-15",
+  "release": {
+    "url": "https://github.com/carstenartur/Regelsuche/releases/tag/v0.5.5",
+    "id": 480048304,
+    "publishedAt": "2026-12-13T03:13:03Z",
+    "draft": false,
+    "prerelease": false,
+    "tagName": "v0.5.5",
+    "tagObjectSha": "f449e0208f103f5150dafab02a7768778e8731c7",
+    "releaseCommitSha": "817dbfd6dac52b7efb2db48ab205a69b4472de54",
+    "optimizationSdkArchive": [
+      {
+        "name": "regelsuche-optimization-sdk-0.5.5.zip",
+        "url": "https://github.com/carstenartur/Regelsuche/releases/download/v0.5.5/regelsuche-optimization-sdk-0.5.5.zip",
+        "sha256": "sha256:a7b8c1e8a40267fd0b99ee18dc9a44c400c6c2a66b73cca9307807f78ec318af",
+        "bytes": 14518726
+      }
+    ]
+  },
+  "previousDependency": {
+    "coordinates": "io.github.carstenartur:regelsuche-optimization-sdk:0.5.5-preview.2",
+    "repositoryCommit": "f43e25ddb7141f2b0fd257b02e343622c894ad0c",
+    "jarSha256": "fc158dbc24dfbc4cc6cda9fdeef1413d21bb71362237b331f1255460c64cda43"
+  },
+  "mavenCentral": {
+    "repositoryUrl": "https://repo.maven.apache.org/maven2",
+    "artifacts": [
+      {
+        "artifact": "io.github.carstenartur:regelsuche-optimization-sdk:pom:0.5.5",
+        "sha256": "f8b3e05397b7158e956d123a925d9902f078e6023354ad6c6d1be26905dacd7a",
+        "bytes": 7561,
+        "repository": "central",
+        "url": "https://repo.maven.apache.org/maven2/io/github/carstenartur/regelsuche-optimization-sdk/0.5.5/regelsuche-optimization-sdk-0.5.5.pom"
+      },
+      {
+        "artifact": "io.github.carstenartur:regelsuche-optimization-sdk:jar:0.5.5",
+        "sha256": "5055f8b42a6e413babae1ab0f53b1ebab4d14470eba700321a2e9ee0f000df66",
+        "bytes": 559077,
+        "repository": "central",
+        "url": "https://repo.maven.apache.org/maven2/io/github/carstenartur/regelsuche-optimization-sdk/0.5.5/regelsuche-optimization-sdk-0.5.5.jar"
+      },
+      {
+        "artifact": "io.github.carstenartur:regelsuche-measurement-core:pom:0.5.5",
+        "sha256": "cba670dd26e0082825005db89a824879971a05abc707b0fa59cf615d8a36648c",
+        "bytes": 1279,
+        "repository": "central",
+        "url": "https://repo.maven.apache.org/maven2/io/github/carstenartur/regelsuche-measurement-core/0.5.5/regelsuche-measurement-core-0.5.5.pom"
+      },
+      {
+        "artifact": "io.github.carstenartur:regelsuche-measurement-core:jar:0.5.5",
+        "sha256": "ddeacafb19bca3dee083bdedabba1ee12ed3d6dc79a574a36e1b4c1eec18e39e",
+        "bytes": 38060,
+        "repository": "central",
+        "url": "https://repo.maven.apache.org/maven2/io/github/carstenartur/regelsuche-measurement-core/0.5.5/regelsuche-measurement-core-0.5.5.jar"
+      },
+      {
+        "artifact": "io.github.carstenartur:regelsuche-search:pom:0.5.5",
+        "sha256": "e56db87e5523877d5eae15cd620c95c4b913bbbffa91287c1a084aa448e9af7c",
+        "bytes": 5582,
+        "repository": "central",
+        "url": "https://repo.maven.apache.org/maven2/io/github/carstenartur/regelsuche-search/0.5.5/regelsuche-search-0.5.5.pom"
+      },
+      {
+        "artifact": "io.github.carstenartur:regelsuche-search:jar:0.5.5",
+        "sha256": "50683ba63e78a6dab0a3643b20627cab0123a197266986f32d521723c84669ab",
+        "bytes": 1539498,
+        "repository": "central",
+        "url": "https://repo.maven.apache.org/maven2/io/github/carstenartur/regelsuche-search/0.5.5/regelsuche-search-0.5.5.jar"
+      },
+      {
+        "artifact": "io.github.carstenartur:regelsuche-math-algorithms:pom:0.5.5",
+        "sha256": "9c4f59e7c499c2ca4f263517b782001d0003883083bd387f95b9e47cbe9e3f29",
+        "bytes": 9602,
+        "repository": "central",
+        "url": "https://repo.maven.apache.org/maven2/io/github/carstenartur/regelsuche-math-algorithms/0.5.5/regelsuche-math-algorithms-0.5.5.pom"
+      },
+      {
+        "artifact": "io.github.carstenartur:regelsuche-math-algorithms:jar:0.5.5",
+        "sha256": "4df210cd2b81b0743859ec8207a39a626552a8e8b89445166b86480a771505cd",
+        "bytes": 4801876,
+        "repository": "central",
+        "url": "https://repo.maven.apache.org/maven2/io/github/carstenartur/regelsuche-math-algorithms/0.5.5/regelsuche-math-algorithms-0.5.5.jar"
+      },
+      {
+        "artifact": "io.github.carstenartur:regelsuche-core:pom:0.5.5",
+        "sha256": "63a28156b89114d0065ad1c51e2987e1cf573a305befbf36d946fc9557a251b8",
+        "bytes": 3212,
+        "repository": "central",
+        "url": "https://repo.maven.apache.org/maven2/io/github/carstenartur/regelsuche-core/0.5.5/regelsuche-core-0.5.5.pom"
+      },
+      {
+        "artifact": "io.github.carstenartur:regelsuche-core:jar:0.5.5",
+        "sha256": "5c4e2c5aa0e07da68d9fb4537e562c7f6e438266fca84765a611bfc89bf1ad42",
+        "bytes": 1706085,
+        "repository": "central",
+        "url": "https://repo.maven.apache.org/maven2/io/github/carstenartur/regelsuche-core/0.5.5/regelsuche-core-0.5.5.jar"
+      },
+      {
+        "artifact": "io.github.carstenartur:regelsuche-egraph:pom:0.5.5",
+        "sha256": "44906561ad5ee0db8b9241c93b307d910df69e6953390032d12bad6febdec4ba",
+        "bytes": 3944,
+        "repository": "central",
+        "url": "https://repo.maven.apache.org/maven2/io/github/carstenartur/regelsuche-egraph/0.5.5/regelsuche-egraph-0.5.5.pom"
+      },
+      {
+        "artifact": "io.github.carstenartur:regelsuche-egraph:jar:0.5.5",
+        "sha256": "c79884169aaec44b5eecd377776142f5f598bac8a3d0acf5f2e11c15165f66bd",
+        "bytes": 259106,
+        "repository": "central",
+        "url": "https://repo.maven.apache.org/maven2/io/github/carstenartur/regelsuche-egraph/0.5.5/regelsuche-egraph-0.5.5.jar"
+      },
+      {
+        "artifact": "io.github.carstenartur:regelsuche-validation:pom:0.5.5",
+        "sha256": "16ed644524956176370c5af90ab4059d342c7bdfc2eb48c6ac85700024e12d8d",
+        "bytes": 1433,
+        "repository": "central",
+        "url": "https://repo.maven.apache.org/maven2/io/github/carstenartur/regelsuche-validation/0.5.5/regelsuche-validation-0.5.5.pom"
+      },
+      {
+        "artifact": "io.github.carstenartur:regelsuche-validation:jar:0.5.5",
+        "sha256": "0140f32a12aa8c177ebcf9e7b76cc0f88b2f695bc319568b30f342d11ca18ec0",
+        "bytes": 109015,
+        "repository": "central",
+        "url": "https://repo.maven.apache.org/maven2/io/github/carstenartur/regelsuche-validation/0.5.5/regelsuche-validation-0.5.5.jar"
+      },
+      {
+        "artifact": "io.github.carstenartur:regelsuche-parent:pom:0.5.5",
+        "sha256": "8eccfc109a1281d9ad0b9d0e7bfb9616e51227af2b2eb472c59a0a7e9a44c168",
+        "bytes": 25623,
+        "repository": "central",
+        "url": "https://repo.maven.apache.org/maven2/io/github/carstenartur/regelsuche-parent/0.5.5/regelsuche-parent-0.5.5.pom"
+      }
+    ]
+  },
+  "releaseManifest": {
+    "url": "https://github.com/carstenartur/Regelsuche/releases/download/v0.5.5/RELEASE-MANIFEST.txt",
+    "sha256": "0acbca98733d600fd5a558f3355e62510f2f5d1dcd456e80d48f61408ab62b62",
+    "sha256MatchesGithubAssetMetadata": true,
+    "sourceMainCommit": "4ab78231dfd2e32cfbf9a9007dabe6cee98797af",
+    "releaseCommit": "817dbfd6dac52b7efb2db48ab205a69b4472de54",
+    "rootPomMatchesCentral": true
+  },
+  "sourceComparisons": [
+    {
+      "path": "regelsuche-optimization-sdk/src/main/java/de/regelsuche/sdk/optimization/MeasurementPlanning.java",
+      "identical": true,
+      "previewBlob": "8ea66fd6252a33636c9ce1e396dccc2e1b453e8d",
+      "releaseBlob": "8ea66fd6252a33636c9ce1e396dccc2e1b453e8d"
+    },
+    {
+      "path": "regelsuche-measurement-core/src/main/java/de/regelsuche/measurement/CalibratedLightPlans.java",
+      "identical": true,
+      "previewBlob": "e7f7a44972c58b5fde4d0b0ac57ac8c98a947d51",
+      "releaseBlob": "e7f7a44972c58b5fde4d0b0ac57ac8c98a947d51"
+    }
+  ],
+  "photometryCompatibility": {
+    "identicalSdkClasses": 15,
+    "identicalMeasurementCoreClasses": 21,
+    "classMajorVersion": 69,
+    "scope": "MeasurementPlanning and its nested types, OptimizationBudget, CancellationToken, all measurement-core classes",
+    "wholeSdkUnchanged": false
+  },
+  "fresnelDependencyManagement": {
+    "source": "Spring Boot BOM 4.2.0",
+    "jackson2CoreDatabindYaml": "2.21.8",
+    "jacksonAnnotations": "2.21",
+    "snakeyaml": "2.7",
+    "upstreamJacksonDatabindRequested": "2.23.0",
+    "upstreamJacksonAnnotationsRequested": "2.23",
+    "overridesAddedByThisMigration": false
+  },
+  "evidenceNotes": [
+    "Maven-loaded POMs and JARs were SHA-256 checked against independent Maven Central downloads.",
+    "All recorded 13 December benchmark results retain their original Preview.2 provenance.",
+    "The migration does not qualify unrelated optimization APIs, optical accuracy or camera interoperability."
+  ]
+}

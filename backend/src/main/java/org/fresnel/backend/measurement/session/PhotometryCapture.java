@@ -22,7 +22,16 @@ class PhotometryCapture {
 
     PhotometryCapture(MeasurementSessions sessions, PhotometerCameras cameras) { this.sessions = sessions; this.cameras = cameras; }
     record Camera(String id, String name) {}
-    record Selection(String cameraId, DisplayGeometry geometry, boolean manualLocksConfirmed) {}
+    record Selection(String cameraId, DisplayGeometry geometry, boolean manualLocksConfirmed, String method, String evidenceKind) {
+        Selection(String cameraId, DisplayGeometry geometry, boolean manualLocksConfirmed) {
+            this(cameraId,geometry,manualLocksConfirmed,null,null);
+        }
+        Selection {
+            if (method != null && !Set.of("LEGACY","ROBUST_SIX").contains(method)) throw bad("Unknown reconstruction method");
+            if (evidenceKind != null && !Set.of("SYNTHETIC","OPTICAL_UNVALIDATED").contains(evidenceKind))
+                throw bad("Unknown measurement evidence kind");
+        }
+    }
     record Presentation(String pixelSha256, UUID presentationId) {}
     record View(UUID id, String sequenceId, String state, String nextStep, String pendingStep, List<String> acceptedSteps, UUID archiveId) {}
     record Observed(CaptureProvider.AssetMetadata asset, Instant completedAt) {}
@@ -56,13 +65,17 @@ class PhotometryCapture {
 
     View create(String owner, UUID id, Selection selection) {
         if (selection == null || selection.geometry == null || selection.cameraId == null) throw bad("Missing geometry or camera");
+        boolean robust = "ROBUST_SIX".equals(selection.method);
+        var parameters = robust ? sessions.json.valueToTree(Map.of("method","ROBUST_SIX","geometry",selection.geometry,
+                "evidenceKind",Objects.requireNonNullElse(selection.evidenceKind,"OPTICAL_UNVALIDATED")))
+                : sessions.json.valueToTree(selection.geometry);
         return operate(owner, g -> {
             Path file = journal(owner,id);
             Journal j;
             if (Files.isRegularFile(file)) {
                 j = read(owner,id);
                 if (!j.camera.equals(selection.cameraId) || j.manualLocksConfirmed != selection.manualLocksConfirmed ||
-                        !sessions.get(owner,id).parameters().equals(sessions.json.valueToTree(selection.geometry)))
+                        !sessions.get(owner,id).parameters().equals(parameters))
                     throw conflict("Capture settings differ from the saved plan");
                 if (j.cancelled || j.cancelling || j.remote != null) return j.view(id);
                 checkGrant(j,g);
@@ -74,7 +87,8 @@ class PhotometryCapture {
                 boolean exposure = g.descriptor().supports(EXPOSURE_LOCK) && device.supports(EXPOSURE_LOCK);
                 boolean focus = g.descriptor().supports(FOCUS_LOCK) && device.supports(FOCUS_LOCK);
                 if ((!exposure || !focus) && !selection.manualLocksConfirmed) throw conflict("Confirm manually locked exposure and focus");
-                var manifest = DisplayIlluminationSequenceGenerator.generate(selection.geometry);
+                var manifest = robust ? RobustLightBundle.plan(selection.geometry).manifest()
+                        : DisplayIlluminationSequenceGenerator.generate(selection.geometry);
                 var patterns = manifest.patterns();
                 if (patterns.size() > g.descriptor().limits().maximumSteps()) throw conflict("Sequence exceeds the negotiated camera limit");
                 var steps = new ArrayList<CapturePlan.Step>();
@@ -82,7 +96,7 @@ class PhotometryCapture {
                         CapturePlan.TriggerMode.EXTERNAL, Duration.ofMillis(selection.geometry.settleDelayMs()), p.id(), p.pixelSha256()));
                 var plan = new CapturePlan(CapturePlan.WorkflowType.DISPLAY_PHOTOMETRIC_STEREO, device.id(),
                         new CapturePlan.Requirements(exposure,focus,PNG), steps);
-                sessions.create(owner, id, new MeasurementSessions.Plan(PLUGIN,sessions.json.valueToTree(selection.geometry),
+                sessions.create(owner, id, new MeasurementSessions.Plan(PLUGIN,parameters,
                         steps.stream().map(CapturePlan.Step::id).toList()), PROVIDER);
                 j = new Journal(); j.sequenceId = manifest.sequenceId(); j.camera = selection.cameraId;
                 j.binding = g.binding(); j.manualLocksConfirmed = selection.manualLocksConfirmed;

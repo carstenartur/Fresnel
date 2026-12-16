@@ -83,6 +83,20 @@
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Citation checks use these existing SDK/Boot runtime dependencies directly.
+             Keep their runtime scope when declaring them explicitly. -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.dataformat</groupId>
+            <artifactId>jackson-dataformat-yaml</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.yaml</groupId>
+            <artifactId>snakeyaml</artifactId>
+        </dependency>
     </dependencies>
 
     <properties>
@@ -90,6 +104,9 @@
         <frontend.skip>false</frontend.skip>
         <!-- E2E remains opt-in for ordinary builds; CI invokes the same Maven switch developers use locally. -->
         <fresnel.e2e.skip>true</fresnel.e2e.skip>
+        <!-- An installed browser may be supplied by PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH.
+             Skipping installation does not skip the browser regression tests. -->
+        <fresnel.e2e.install.skip>${fresnel.e2e.skip}</fresnel.e2e.install.skip>
     </properties>
 
     <build>
@@ -245,7 +262,7 @@
                                 </goals>
                                 <configuration>
                                     <arguments>run e2e:install</arguments>
-                                    <skip>${fresnel.e2e.skip}</skip>
+                                    <skip>${fresnel.e2e.install.skip}</skip>
                                 </configuration>
                             </execution>
                         </executions>

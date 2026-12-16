@@ -19,11 +19,107 @@ The solver fits a three-component Lambertian vector using the known light direct
 
 The exported geometry job can be reopened with **Open job**. A PNG production output with `options.patternId` set to a manifest ID exports the corresponding lossless illumination pattern. The result JSON contains the ordered source hashes, pixel dimensions, pattern hashes, light vectors, coordinate system, solve thresholds and result arrays. Relative albedo depends on camera exposure and screen brightness. Open **Saved experiments** and sign in to save mapped sources and the current result to the server. A checksummed experiment bundle can be downloaded and imported there. Restored camera files can be reconstructed again. The archive stores numeric grids as base64 little-endian Float32 and unsigned 8-bit arrays.
 
-## Design a six-exposure experiment with Regelsuche
+## Reconstruct six exposures with Regelsuche
+
+Select **Robust six exposures · exact model bounds** in **Reconstruction method**.
+The scanner uses the same display geometry, pattern presenter, Photographer
+connection and saved-experiment archive as the existing method.
+
+1. Prepare the robust plan. Fresnel displays the six selected IDs and their exact
+   calibration evidence. It uses `MeasurementPlanning.selectLights()` from the
+   released Regelsuche Optimization SDK 0.5.5 from Maven Central. The ordinary light-count
+   setting does not change this six-light selection.
+2. Either run **Synchronized Photographer capture**, or display the selected
+   patterns individually and assign one existing JPEG/PNG to each explicit ID.
+   The synchronized path retains its existing raster-hash, presentation-identity,
+   settling, trigger and acceptance checks. The measurement sequence has exactly
+   six exposures; ambient light is reconstructed without a separate dark frame.
+3. Choose the object region, an absolute inlier error bound and a sampled-pixel
+   and time budget. Keep all source images aligned, identically exposed and in
+   the same upright pixel coordinate frame. EXIF-only rotation is rejected with
+   an instruction to export consistently oriented rasters. The exact path does
+   not silently register or interpolate the six camera images.
+4. Sign in to **Saved experiments** and choose **Save and reconstruct robust
+   surface**. The server verifies the six original file hashes and calls
+   `MeasurementPlanning.reconstructPhotometry()` for the sampled pixels. Original
+   images, plan, calibration, settings, numerical bounds and result provenance
+   remain in the existing experiment. A new analysis can derive from saved
+   sources without reassigning them.
+5. Inspect validity, surface normals/relighting, ambient, bound width and outlier
+   layers. Select a sampled pixel for its original source coordinates and the
+   four coordinate intervals. Download the numerical result or the complete
+   checksummed experiment bundle. Reopening the experiment restores its sources
+   and saved result.
+
+**Synthetic** identifies generated data or a mock camera. **Optical input ·
+physical accuracy unvalidated** identifies declared camera data whose physical
+accuracy has not been established. A successful numerical result never switches
+either label to a claim of optical validation.
+
+The bounds enclose ambient and the three diffuse response coefficients under the
+specified linear model, error tolerance and at-most-one-outlier assumption. They
+are not statistical confidence intervals. Surface rendering uses coordinate
+midpoints for illustration; the centre of a coordinate bounding box need not
+itself be jointly feasible. A definite outlier is incompatible with the entire
+returned enclosure. Possible outlier flags are residual hints about this
+illustrative midpoint and can remain ambiguous. Invalid and uncomputed samples
+are masked rather than rendered as a valid zero-valued surface.
+
+### Resolution and runtime
+
+The current exact SDK recalculates the light-matrix inverses per pixel. The
+scanner therefore defaults to at most 1,024 samples and 60 seconds, with hard
+limits of 4,096 samples and 120 seconds. It crops the selected region and asks the
+image reader for a uniform subsampled grid; it does not allocate six full-size
+floating-point images. The result records original dimensions, crop origin,
+sample spacing, processed count, termination reason and invalid statuses. The
+original image pixels between samples have **not** been reconstructed. A time or
+work limit is distinct from a proven incompatible model.
+
+In the recorded 13 December 2026 qualification using SDK 0.5.5-preview.2,
+a serial 32×32 synthetic grid took 5.765 seconds with
+zero error tolerance and 37.355 seconds with tolerance 0.001. At 64×64 and
+tolerance 0.001 the 120-second limit ended the run before all pixels were solved.
+These are synthetic JVM timings, not optical measurements or portable runtime
+guarantees. Full-resolution megapixel reconstruction is not practical with this
+SDK implementation. See [qualification and comparison](../testing/robust-six-qualification.md)
+for reproducible commands, measured results, limitations and the path to a
+future prepared/batched SDK decoder.
+
+The [0.5.5 migration verification](../testing/regelsuche-0.5.5-migration.md)
+checks that the released SDK preserves the selected plan and reconstruction
+contracts. It does not re-label the historical timings as new measurements.
+New plans and results record the loaded SDK version; exported archives preserve
+the version recorded by an older saved result.
+
+The ordinary browser solver remains available for denser normal maps. The
+six-light method uses six measurements; the ordinary default uses eight
+directional exposures plus dark and flat (ten), while the ordinary four-light
+option also uses six in total. Additional setup/reference exposures count as
+additional acquisition effort. A known-truth synthetic comparison and a physical
+comparison procedure are supplied; neither method's residual or agreement with
+the other establishes physical accuracy.
+
+### Optional ZIP and command-line replay
 
 **Download six-exposure plan and light patterns (ZIP)** selects a measurement plan through the bundled Java 25 Regelsuche Optimization SDK (`MeasurementPlanning.selectLights`) and prepares eight native-resolution directional PNGs using the current physical screen and camera geometry. Four disc centers lie at 23% of each screen dimension and four at 40%, with the outer positions rotated through 28° in elliptical coordinates. The package contains eight candidates, dark and flat reference PNGs, and the computed selection in `plan.tsv`. It is independent of the number of lights selected for ordinary capture.
 
-Extract the ZIP. Read the six `light` IDs in `plan.tsv` and display their corresponding PNGs. The file also records how many six-light subsets were tested, how many were robust and the exact worst inverse infinity norm of the selected plan. A `NO_ROBUST_PLAN` result reports that this calibration cannot support the six-exposure guarantee. Each row in `lights.tsv` names a directional PNG and gives the three camera-frame coefficients for that patch. They equal the geometric center-direction estimate multiplied by relative irradiance and rounded to nine fractional digits. `patterns.tsv` records physical screen coordinates, diameter and the RGB pixel digest for each patch. `setup.txt` records the geometry. The HTTP endpoint is `POST /api/measurements/display-photometric-stereo/robust-candidates` with the same geometry JSON as the sequence endpoint.
+For independent replay, extract the ZIP and read the six `light` IDs in `plan.tsv`.
+This is optional; the integrated workflow does not require the separate CLI.
+The file also records how many six-light subsets were tested, how many were
+robust and the exact worst inverse infinity norm of the selected plan. A
+`NO_ROBUST_PLAN` result reports that this calibration cannot support the
+six-exposure guarantee. Each row in `lights.tsv` names a directional PNG and
+gives the three camera-frame coefficients for that patch. They equal the
+geometric centre-direction estimate multiplied by relative irradiance and
+rounded to nine fractional digits. `patterns.tsv` records physical screen
+coordinates, diameter and the RGB pixel digest for each patch. `setup.txt`
+records the geometry. The download endpoint remains
+`POST /api/measurements/display-photometric-stereo/robust-candidates` with the
+same geometry JSON as the sequence endpoint. The integrated endpoints are
+`POST /api/measurements/display-photometric-stereo/robust-plan`,
+`POST /api/measurements/display-photometric-stereo/robust-patterns/{id}` and
+`POST /api/measurement-sessions/{id}/robust-reconstruction`.
 
 1. To replay the selection independently, run the Regelsuche measurement CLI with `light-design lights.tsv`. It examines all 28 six-light subsets. A robust subset identifies an unknown constant ambient and three diffuse response coefficients even when one of its six scalar readings is arbitrarily corrupted in the exact linear model.
 2. Display the six selected PNGs at native size and acquire one exposure per ID with stable lighting and exposure. For dense images, analyze one registered pixel or one fixed homogeneous ROI at a time. Use comparable linear intensity units across the six readings. Camera gamma, black level, saturation and shadows affect the fit.
@@ -61,6 +157,11 @@ Select **Camera exposure** in the result layers to compare the original mapped f
 
 
 ## Optional physical Canon run
+
+The repeatable [PowerShot G5 X Mark II practice procedure](../testing/robust-six-canon-g5x-ii.md)
+specifies fixed camera settings, reference targets, error-bound assessment,
+repeats, comparison criteria and recovery checks. It is a procedure awaiting
+actual camera data, not a completed optical validation.
 
 Fix the camera on a tripod beside or above the display. With a matte test object
 facing the display, set manual exposure, ISO, focus and white balance. Measure
