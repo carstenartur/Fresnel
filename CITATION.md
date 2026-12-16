@@ -31,3 +31,13 @@ Carsten Hammer's ORCID iD is [https://orcid.org/0009-0005-1047-6381](https://orc
 - Cite the Zenodo DOI for stable archival reference once available.
 - Cite the GitHub repository when referring to the active development version.
 - Cite specific commits or release tags when reproducibility depends on the exact implementation state.
+
+## Archived releases and related work
+
+Use the [project DOI](https://doi.org/10.5281/zenodo.20838658) for all versions. For reproducibility cite the release used, for example [Fresnel 0.1.9](https://doi.org/10.5281/zenodo.25124152).
+
+Fresnel 0.1.9 used [Regelsuche](https://doi.org/10.5281/zenodo.20951899) via the [SDK 0.5.5-preview.2 archive](https://github.com/carstenartur/Regelsuche/tree/f43e25ddb7141f2b0fd257b02e343622c894ad0c/maven). Cite this pinned preview for that experiment.
+
+## Release verification
+
+Run `mvn -f .github/citation/pom.xml test` from the repository root. The check uses reviewed identifiers offline. When changing a dependency or citation, verify its version on Zenodo, then update the Maven test, both citation files, README and .zenodo.json together. Keep historical references tied to their original versions. After publication check the new version DOI before adding it to the archive list.

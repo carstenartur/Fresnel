@@ -10,7 +10,7 @@
 [![SBOM](https://img.shields.io/badge/SBOM-CycloneDX-informational?logo=owasp)](https://github.com/carstenartur/Fresnel/dependency-graph/sbom)
 [![Release](https://img.shields.io/github/v/release/carstenartur/Fresnel?sort=semver)](https://github.com/carstenartur/Fresnel/releases/latest)
 [![Docker](https://img.shields.io/badge/Docker-ghcr.io%2Fcarstenartur%2Ffresnel-blue?logo=docker)](https://github.com/carstenartur/Fresnel/pkgs/container/fresnel)
-[![DOI](https://zenodo.org/badge/1224875238.svg)](https://doi.org/10.5281/zenodo.20838658)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20838658.svg)](https://doi.org/10.5281/zenodo.20838658)
 
 Fresnel is an open platform for **computational diffractive optics and
 reproducible optical measurement workflows**. It combines optical models,
@@ -269,3 +269,11 @@ Each release can include:
 ## License
 
 See [LICENSE](LICENSE).
+
+## Archived releases and related work
+
+Use the [project DOI](https://doi.org/10.5281/zenodo.20838658) for all versions. For reproducibility cite the release used, for example [Fresnel 0.1.9](https://doi.org/10.5281/zenodo.25124152).
+
+Fresnel 0.1.9 used [Regelsuche](https://doi.org/10.5281/zenodo.20951899) via the [SDK 0.5.5-preview.2 archive](https://github.com/carstenartur/Regelsuche/tree/f43e25ddb7141f2b0fd257b02e343622c894ad0c/maven). Cite this pinned preview for that experiment.
+
+See [citation guidance](CITATION.md) for the release checks.
