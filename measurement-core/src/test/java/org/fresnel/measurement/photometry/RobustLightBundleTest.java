@@ -71,6 +71,32 @@ class RobustLightBundleTest {
         assertThrows(IllegalArgumentException.class, () -> RobustLightBundle.generate(coarse));
     }
 
+    @Test void executablePlanUsesExactlyTheSelectedArchiveLightsAndMatchingRasters() throws Exception {
+        var archive = unpack(RobustLightBundle.generate(centered));
+        var plan = RobustLightBundle.plan(centered);
+        var selected = new String(archive.get("plan.tsv"), StandardCharsets.UTF_8).lines()
+                .filter(line -> line.startsWith("light\t")).map(line -> line.substring(6)).toList();
+        assertEquals(6, plan.manifest().patterns().size());
+        assertEquals(selected, plan.lights().stream().map(de.regelsuche.sdk.optimization.MeasurementPlanning.Light::id).toList());
+        assertEquals(selected, plan.manifest().patterns().stream().map(DisplayIlluminationSequenceGenerator.Pattern::id).toList());
+        assertEquals(28, plan.subsets());
+        assertTrue(plan.robust() > 0);
+        for (var pattern : plan.manifest().patterns()) {
+            assertArrayEquals(archive.get(pattern.id() + ".png"), RobustLightBundle.png(centered, pattern.id()));
+            assertNotNull(pattern.pixelSha256());
+        }
+        assertArrayEquals(archive.get("dark.png"), RobustLightBundle.png(centered, "dark"));
+        assertThrows(IllegalArgumentException.class, () -> RobustLightBundle.png(centered, "light-01"));
+    }
+
+    @Test void robustSequenceIdentityIncludesCalibrationAndDiffersFromLegacySequence() {
+        var first = RobustLightBundle.plan(centered);
+        assertEquals(first, RobustLightBundle.plan(centered));
+        var moved = new DisplayGeometry(500,300,360,240,450,0,50,8,12,200,2.2);
+        assertNotEquals(first.manifest().sequenceId(), RobustLightBundle.plan(moved).manifest().sequenceId());
+        assertNotEquals(first.manifest().sequenceId(), DisplayIlluminationSequenceGenerator.generate(centered).sequenceId());
+    }
+
     private static Map<String, byte[]> unpack(byte[] bytes) throws IOException {
         var files = new HashMap<String, byte[]>();
         try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {

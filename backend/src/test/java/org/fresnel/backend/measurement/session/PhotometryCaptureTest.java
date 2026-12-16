@@ -159,4 +159,49 @@ class PhotometryCaptureTest {
         assertTrue(sessions.get("alice",id).assets().isEmpty());
         sessions.delete("alice",id);
     }
+
+    @Test void robustCaptureTriggersExactlyTheSelectedSixAndExportsTheirProvenance() throws IOException {
+        var selection = new PhotometryCapture.Selection(camera,geometry,true,"ROBUST_SIX","SYNTHETIC");
+        var plan = RobustLightBundle.plan(geometry);
+        var created = service.create("alice",id,selection);
+        assertEquals(plan.manifest().sequenceId(),created.sequenceId());
+        assertEquals(plan.manifest().patterns().getFirst().id(),created.nextStep());
+        assertThrows(ResponseStatusException.class, () -> service.create("alice",id,selection(true)));
+        assertEquals("SYNTHETIC",sessions.get("alice",id).parameters().path("evidenceKind").asString());
+        for (var pattern : plan.manifest().patterns()) {
+            var presentation = new PhotometryCapture.Presentation(pattern.pixelSha256(),UUID.randomUUID());
+            service.trigger("alice",id,pattern.id(),presentation);
+            service.accept("alice",id,pattern.id(),presentation);
+        }
+        assertEquals("COMPLETED",service.get("alice",id).state());
+        assertEquals(6,sessions.get("alice",id).steps().size());
+        assertFalse(sessions.get("alice",id).steps().contains("dark"));
+        assertFalse(sessions.get("alice",id).steps().contains("flat"));
+        verify(provider,times(6)).triggerStep(anyString(),anyString(),any(),anyString());
+        var json = JsonMapper.builder().build();
+        var evidence = CaptureEvidence.read(sessions.dir("alice",id),json);
+        evidence.verifyIllumination(sessions.get("alice",id).plan(),json);
+        assertEquals(6,evidence.exposures().size());
+        try (var validation = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            var bundles = new MeasurementBundles(sessions,new ExperimentDocuments(
+                    new org.fresnel.backend.api.FresnelJobService(json,validation.getValidator())));
+            var archive = new ByteArrayOutputStream();
+            bundles.export("alice",id,archive);
+            String summary = "";
+            try (var zip = new java.util.zip.ZipInputStream(new ByteArrayInputStream(archive.toByteArray()))) {
+                for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                    assertNotEquals("job.fresnel",entry.getName(),"A legacy single-ring job cannot reproduce a robust two-ring plan");
+                    if ("reports/summary.md".equals(entry.getName()))
+                        summary = new String(zip.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+                }
+            }
+            assertTrue(summary.contains("SDK for regenerating this plan: `" + RegelsucheSdk.coordinates() + "`"));
+            assertTrue(summary.contains("No reconstruction result has been stored."));
+            assertFalse(summary.contains("Saved reconstruction SDK:"));
+            var restored = bundles.read("bob",new ByteArrayInputStream(archive.toByteArray()));
+            assertEquals(sessions.get("alice",id).steps(),restored.steps());
+            assertEquals(evidence,CaptureEvidence.read(sessions.dir("bob",restored.id()),json));
+            assertEquals("ROBUST_SIX",restored.parameters().path("method").asString());
+        }
+    }
 }

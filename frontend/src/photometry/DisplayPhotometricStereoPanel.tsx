@@ -13,6 +13,7 @@ import { archiveResult } from './archive';
 import type { Relief } from './height';
 import { RelativeRelief } from './RelativeRelief';
 import { Relighting } from './Relighting';
+import { RobustPhotometryPanel } from './RobustPhotometryPanel';
 
 const captureSources: WorkflowSource[] = [
   {key:'photometry/manual', label:'Mapped camera files', captureId:'photometry-manual', analysisId:'photometry-analyze', archiveId:'photometry-archive', planned:0, requiresTarget:true},
@@ -21,6 +22,8 @@ const captureSources: WorkflowSource[] = [
 
 export function DisplayPhotometricStereoPanel({ initialJob }: JobPanelProps) {
   const [geometry, setGeometry] = useState(() => initialJobParameters(initialJob,pluginId,defaults));
+  const [method,setMethod]=useState<'LEGACY'|'ROBUST_SIX'>('LEGACY');
+  const [robustBusy,setRobustBusy]=useState(false),[robustRevision,setRobustRevision]=useState(0),[validGeometry,setValidGeometry]=useState(false);
   const [roi,setRoi]=useState<Region>(fullRegion);
   const [profile,setProfile]=useState<Awaited<ReturnType<typeof profileIdentity>>|null>(null);
   const [sourceSessionId,setSourceSessionId]=useState<string>();
@@ -45,6 +48,7 @@ export function DisplayPhotometricStereoPanel({ initialJob }: JobPanelProps) {
   const generation = useRef(0);
   useEffect(() => () => { generation.current++; worker.current?.terminate(); }, []);
   function change(next: Geometry) {
+    setRobustRevision(revision=>revision+1);
     setCancelled(false);
     generation.current++;
     worker.current?.terminate();
@@ -106,20 +110,26 @@ export function DisplayPhotometricStereoPanel({ initialJob }: JobPanelProps) {
   return <>
     <h2>Display photometric stereo</h2>
     <p>Face a small matte object toward the screen. Mount an upright camera beside the display, aim at the object center, and lock focus, exposure and white balance. Keep the scene still throughout the sequence.</p>
+    <label>Reconstruction method <select aria-label="Reconstruction method" disabled={!!busy||robustBusy} value={method} onChange={e=>setMethod(e.target.value as 'LEGACY'|'ROBUST_SIX')}>
+      <option value="LEGACY">Conventional photometric stereo</option>
+      <option value="ROBUST_SIX">Robust six exposures · exact model bounds</option>
+    </select></label>
     <canvas ref={screenProbe} className="photometry-illumination" aria-label="Measuring fullscreen raster"/>
-    <PhysicalSetup geometry={geometry} onChange={change} disabled={!!busy}/>
-    <PluginEditorShell pluginId={pluginId} value={geometry} onChange={change} disabled={!!busy} domainValidationEnabled={false}
-      header={schema=>schema.uiSchema.extensions?.includes('measurement-workflow') &&
+    <PhysicalSetup geometry={geometry} onChange={change} disabled={!!busy||robustBusy}/>
+    <PluginEditorShell pluginId={pluginId} value={geometry} onChange={change} disabled={!!busy||robustBusy} domainValidationEnabled={false}
+      onStructuralValidation={v=>setValidGeometry(Boolean(v?.valid))}
+      header={schema=>method==='LEGACY' && schema.uiSchema.extensions?.includes('measurement-workflow') &&
         <MeasurementWorkflow sources={captureSources} target={manifest?.sequenceId} targetId="parameters-display-photometric-stereo" targetError={!manifest && error || undefined}/>}>
       {(_, validation) => <>
-        <button disabled={!!busy} onClick={() => void measureScreen()}>Use this display’s pixel dimensions</button>
-        <button disabled={!!busy || !validation?.valid || !!manifest} onClick={() => void prepare(geometry)}>Prepare illumination sequence</button>
-        <button disabled={!!busy || !validation?.valid} onClick={() => void downloadCandidates()}>Download six-exposure plan and light patterns (ZIP)</button>
-        <SaveJobControl pluginId={pluginId} parameters={geometry} disabled={!!busy || !validation?.valid}/>
+        <button disabled={!!busy||robustBusy} onClick={() => void measureScreen()}>Use this display’s pixel dimensions</button>
+        {method==='LEGACY'&&<button disabled={!!busy || !validation?.valid || !!manifest} onClick={() => void prepare(geometry)}>Prepare illumination sequence</button>}
+        <button disabled={!!busy || robustBusy || !validation?.valid} onClick={() => void downloadCandidates()}>Download six-exposure plan and light patterns (ZIP)</button>
+        <SaveJobControl pluginId={pluginId} parameters={geometry} disabled={!!busy || robustBusy || !validation?.valid}/>
       </>}
     </PluginEditorShell>
+    {method==='LEGACY'?<>
     <MeasurementArchive anchorId="photometry-archive" analysis={{ready:!!complete,running:busy === 'solve',error,start:analyze,stop}} sourceSessionId={sourceSessionId} pluginId={pluginId} parameters={{geometry,roi,screenProfile:profile}} steps={manifest?.patterns.map(p=>p.id) ?? []}
-      files={files} result={archived} onRestore={async (parameters,images,sourceId?:string)=>{
+      files={files} result={archived} acceptsSteps={steps=>steps.includes('dark')&&steps.includes('flat')} onRestore={async (parameters,images,sourceId?:string)=>{
         const restored=(parameters.geometry ?? parameters) as Geometry;
         stop(); await prepare(restored,images,regionFrom(parameters.roi),sourceId);
       }}/>
@@ -149,6 +159,7 @@ export function DisplayPhotometricStereoPanel({ initialJob }: JobPanelProps) {
         <RelativeRelief result={result} relief={relief} onChange={setRelief}/>
       </>}
     </section></>}
+    </>:<RobustPhotometryPanel key={robustRevision} geometry={geometry} validGeometry={validGeometry} onBusyChange={setRobustBusy} onGeometryRestore={setGeometry}/>}
     {error && <p role="alert">{error}</p>}
   </>;
 }

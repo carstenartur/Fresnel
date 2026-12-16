@@ -4,7 +4,7 @@ import { patternDigest } from './patternDigest';
 /** Commit only opaque native-resolution canvas pixels after decode and staging. */
 export async function stage(canvas:HTMLCanvasElement, manifest:Manifest, pattern:Pattern, active:()=>boolean) {
   const {widthPx,heightPx}=manifest.geometry;
-  const blob=await (await generator('patterns/'+pattern.id,manifest.geometry)).blob();
+  const blob=await (await generator((manifest.method==='ROBUST_SIX'?'robust-patterns/':'patterns/')+pattern.id,manifest.geometry)).blob();
   const image=await createImageBitmap(blob);
   try {
     if (!active()) throw new Error('Presentation interrupted.');

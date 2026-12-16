@@ -2,6 +2,7 @@ package org.fresnel.backend.measurement.session;
 
 import org.fresnel.backend.api.FresnelJobDocument;
 import org.fresnel.backend.api.FresnelJobService;
+import org.fresnel.measurement.photometry.RegelsucheSdk;
 import org.fresnel.optics.PluginRegistry;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -15,6 +16,9 @@ class ExperimentDocuments {
 
     byte[] job(MeasurementSessions.Plan plan) {
         JsonNode parameters = plan.parameters();
+        // The current production-job schema describes the legacy ring. Exporting it here would
+        // reopen different illumination patterns; the experiment manifest preserves robust mode.
+        if ("ROBUST_SIX".equals(parameters.path("method").asString(""))) return null;
         if ("background-oriented-schlieren".equals(plan.pluginId())) parameters = parameters.get("targetParameters");
         else if (parameters.has("geometry")) parameters = parameters.get("geometry");
         // A manually photographed external or historical target can have no Fresnel generator settings.
@@ -34,12 +38,26 @@ class ExperimentDocuments {
             throw MeasurementSessions.bad("Target job and measurement plan differ");
     }
 
-    byte[] report(MeasurementSessions.Plan plan, Map<String,MeasurementSessions.Asset> assets, boolean hasJob, CaptureEvidence capture) {
+    byte[] report(MeasurementSessions.Plan plan, Map<String,MeasurementSessions.Asset> assets, boolean hasJob,
+                  CaptureEvidence capture, String reconstructionSdkVersion) {
         boolean bos = "background-oriented-schlieren".equals(plan.pluginId());
+        boolean robust = "ROBUST_SIX".equals(plan.parameters().path("method").asString(""));
         var s = new StringBuilder("# ").append(bos ? "Background-oriented Schlieren" : "Display photometric stereo")
                 .append(" experiment\n\n");
-        s.append(bos ? "This experiment estimates apparent image-plane displacement in pixels. Airflow direction, temperature and velocity require independent calibration.\n\n"
+        s.append(robust ? "This experiment reconstructs ambient brightness and three diffuse response coefficients from six selected illuminations using the pinned Regelsuche SDK. Coefficient intervals assume the specified input error tolerance and at most one arbitrary bad exposure per pixel; they are not a physical calibration certificate.\n\n"
+                : bos ? "This experiment estimates apparent image-plane displacement in pixels. Airflow direction, temperature and velocity require independent calibration.\n\n"
                 : "This experiment estimates diffuse surface normals and relative albedo. Relief uses relative units unless an operator assigns a scale.\n\n");
+        if (robust) {
+            s.append("Evidence kind: **").append(plan.parameters().path("evidenceKind").asString("OPTICAL_UNVALIDATED"))
+                .append("**. Physical accuracy has not been validated. Sources must be aligned with unchanged exposure, focus, camera response and geometry.\n\n")
+                .append("Illumination algorithm: `").append(org.fresnel.measurement.photometry.RobustLightBundle.VERSION)
+                .append("`. Reopen this `.fresnel-exp` archive in the robust scanner to reproduce its selected illumination plan. A legacy `job.fresnel` is intentionally omitted because it would prepare different patterns.\n\n")
+                .append("SDK for regenerating this plan: `").append(RegelsucheSdk.coordinates()).append("`.\n\n")
+                .append("The exact reconstruction is computed on an explicitly sampled grid. `results/result.json` records original dimensions, sample spacing, processed pixels, invalid regions, error bounds and termination reason. Unsampled source pixels have not been reconstructed.\n\n");
+            if (reconstructionSdkVersion == null) s.append("No reconstruction result has been stored.\n\n");
+            else s.append("Saved reconstruction SDK: `").append(reconstructionSdkVersion)
+                    .append("` (recorded in `results/result.json`). Re-exporting does not recompute or relabel the saved result.\n\n");
+        }
         if (capture != null) {
             s.append("Capture provider: ").append(capture.provider()).append(". Sequence: `")
                     .append(capture.sequenceId()).append("`.\n\n");

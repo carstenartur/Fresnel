@@ -36,7 +36,9 @@ record CaptureEvidence(String provider, String sequenceId, boolean exposureLock,
         if (!geometry.isObject()) throw MeasurementSessions.bad("Missing acquisition geometry in capture evidence");
         try {
             var settings = json.treeToValue(geometry, org.fresnel.measurement.photometry.DisplayGeometry.class);
-            var manifest = org.fresnel.measurement.photometry.DisplayIlluminationSequenceGenerator.generate(settings);
+            var manifest = "ROBUST_SIX".equals(parameters.path("method").asString(""))
+                    ? org.fresnel.measurement.photometry.RobustLightBundle.plan(settings).manifest()
+                    : org.fresnel.measurement.photometry.DisplayIlluminationSequenceGenerator.generate(settings);
             var patterns = manifest.patterns();
             if (!manifest.sequenceId().equals(sequenceId) ||
                     !patterns.stream().map(p -> p.id()).toList().equals(plan.steps()) ||

@@ -2,6 +2,7 @@ package org.fresnel.backend.api.photometry;
 
 import org.fresnel.measurement.photometry.DisplayGeometry;
 import org.fresnel.measurement.photometry.DisplayIlluminationSequenceGenerator;
+import org.fresnel.measurement.photometry.RegelsucheSdk;
 import org.fresnel.measurement.photometry.RobustLightBundle;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -13,12 +14,14 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
-/** Stateless pattern generation; user images remain in the operator's browser. */
+/** Stateless illumination planning; capture and reconstruction live in measurement sessions. */
 @RestController
 @RequestMapping("/api/measurements/display-photometric-stereo")
 public class DisplayPhotometryController {
@@ -47,6 +50,37 @@ public class DisplayPhotometryController {
         return bounded(() -> ResponseEntity.ok().contentType(MediaType.parseMediaType("application/zip"))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=robust-light-candidates.zip")
                 .body(RobustLightBundle.generate(settings)));
+    }
+
+    @PostMapping("/robust-plan")
+    public Map<String,Object> robustPlan(@RequestBody JsonNode supplied) {
+        var settings = geometry(supplied);
+        return bounded(() -> {
+            var plan = RobustLightBundle.plan(settings);
+            var manifest = plan.manifest();
+            var result = new LinkedHashMap<String,Object>();
+            result.put("algorithmVersion",manifest.algorithmVersion());
+            result.put("sequenceId",manifest.sequenceId());
+            result.put("coordinateSystem",manifest.coordinateSystem());
+            result.put("geometry",manifest.geometry());
+            result.put("conditionNumber",manifest.conditionNumber());
+            result.put("patterns",manifest.patterns());
+            result.put("method","ROBUST_SIX");
+            result.put("sdkVersion",RegelsucheSdk.version());
+            result.put("worstInverseInfinityNorm",plan.worstInverseInfinityNorm());
+            result.put("subsets",plan.subsets());
+            result.put("robust",plan.robust());
+            result.put("calibratedLights",plan.lights().stream().map(l -> Map.of(
+                    "id",l.id(),"x",l.x().toString(),"y",l.y().toString(),"z",l.z().toString())).toList());
+            return result;
+        });
+    }
+
+    @PostMapping(value = "/robust-patterns/{id}", produces = MediaType.IMAGE_PNG_VALUE)
+    public ResponseEntity<byte[]> robustPattern(@PathVariable("id") String id, @RequestBody JsonNode supplied) {
+        var settings = geometry(supplied);
+        return bounded(() -> ResponseEntity.ok().contentType(MediaType.IMAGE_PNG)
+                .body(RobustLightBundle.png(settings,id)));
     }
 
     private DisplayGeometry geometry(JsonNode input) {

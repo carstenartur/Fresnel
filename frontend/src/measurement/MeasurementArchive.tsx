@@ -17,6 +17,9 @@ interface Props {
   acceptsSteps?: (steps: readonly string[]) => boolean;
   sourceSessionId?: string;
   analysis?: {ready:boolean; running:boolean; error:string; start:()=>void; stop:()=>void};
+  serverAnalysis?: {ready:boolean; running:boolean; start:(id:string,auth:string,previousAttempt?:string,parameters?:Record<string,unknown>)=>Promise<'completed'|'cancelled'|void>; stop:()=>Promise<void>};
+  onResult?: (result:Blob,parameters:Record<string,unknown>)=>void|Promise<void>;
+  onBusyChange?: (busy:boolean)=>void;
   onRestore: (parameters: Record<string, unknown>, files: Record<string, File>, sourceId?: string) => void | Promise<void>;
 }
 
@@ -37,7 +40,7 @@ async function request(auth: string, path = '', options: RequestInit = {}) {
   throw new Error(errors[response.status] ?? ('Fresnel returned HTTP ' + response.status + '.'));
 }
 
-export function MeasurementArchive({anchorId, pluginId, parameters, steps, files, result, onRestore, acceptsSteps, sourceSessionId, analysis}: Props) {
+export function MeasurementArchive({anchorId, pluginId, parameters, steps, files, result, onRestore, acceptsSteps, sourceSessionId, analysis,serverAnalysis,onResult,onBusyChange}: Props) {
   const [auth, setAuth] = useState('');
   const [saved, setSaved] = useState<Saved[]>([]);
   const [selected, select] = useState('');
@@ -51,6 +54,7 @@ export function MeasurementArchive({anchorId, pluginId, parameters, steps, files
   const current = saved.find(session => session.id === selected);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; active.current = null; }; }, []);
+  useEffect(()=>{onBusyChange?.(busy||tracking);return()=>onBusyChange?.(false);},[busy,tracking,onBusyChange]);
 
   async function beginAnalysis() {
     const session: Saved = await (await request(auth,'/' + selected)).json();
@@ -166,6 +170,7 @@ export function MeasurementArchive({anchorId, pluginId, parameters, steps, files
         headers:{'Content-Type':item.type, 'X-Content-SHA256':item.hash}, body:item.file});
     }
     await refresh(auth); select(id); setStatus('Saved ' + items.length + ' files.');
+    return id;
   }
 
   async function restore(session: Saved) {
@@ -178,8 +183,26 @@ export function MeasurementArchive({anchorId, pluginId, parameters, steps, files
       loaded[step] = new File([blob], step + (asset.mediaType === 'video/mp4' ? '.mp4' : asset.mediaType === 'image/png' ? '.png' : '.jpg'), {type:asset.mediaType});
     }
     await onRestore(session.parameters, loaded, session.steps.every(step => loaded[step]) ? session.id : undefined);
+    if(onResult && session.assets.result) {
+      const asset=session.assets.result;
+      const blob=await (await request(auth,'/'+session.id+'/assets/result')).blob();
+      if(blob.size!==asset.byteLength || await sha256(blob)!==asset.sha256) throw new Error('Stored result checksum mismatch.');
+      await onResult(blob,session.parameters);
+    }
     setStatus('Opened ' + Object.keys(loaded).length + (loaded.video ? ' source files.' : ' source images.'));
     return loaded;
+  }
+
+  async function analyzeOnServer(saveCurrent:boolean) {
+    if(!serverAnalysis)return;
+    const id=saveCurrent?await save():selected;
+    const session:Saved=await (await request(auth,'/'+id)).json();
+    if(!saveCurrent)await restore(session);
+    if(!mounted.current)return;
+    setStatus('Reconstructing saved sources on the server…');
+    const outcome=await serverAnalysis.start(id,auth,session.analysisAttempt,session.parameters);
+    if(!mounted.current)return;
+    await refresh(auth);select(id);setStatus(outcome==='cancelled'?'Reconstruction cancelled. Saved sources are available for retry.':'Reconstruction result and source provenance saved.');
   }
 
   async function download() {
@@ -197,7 +220,9 @@ export function MeasurementArchive({anchorId, pluginId, parameters, steps, files
       <label>Password <input name="password" type="password" autoComplete="current-password" required /></label>
       <button type="submit">Sign in to saved experiments</button>
     </fieldset></form> : <fieldset disabled={busy || tracking}>
-      <button type="button" disabled={!steps.some(s => files[s])} onClick={() => void action(save)}>Save current captures</button>
+      <button type="button" disabled={!steps.some(s => files[s])} onClick={() => void action(async()=>{await save();})}>Save current captures</button>
+      {serverAnalysis && <button type="button" disabled={!serverAnalysis.ready || serverAnalysis.running}
+        onClick={()=>void action(()=>analyzeOnServer(true))}>Save and reconstruct robust surface</button>}
       <label>Saved experiment <select value={selected} onChange={e => select(e.target.value)}>
         <option value="">Choose an experiment</option>
         {saved.map(s => <option key={s.id} value={s.id}>{new Date(s.created).toLocaleString()} · {s.state} · {s.id.slice(0,8)}</option>)}
@@ -212,6 +237,8 @@ export function MeasurementArchive({anchorId, pluginId, parameters, steps, files
         </button>
         <small>Runs in this browser. After an interruption, sign in and resume from the saved inputs.</small>
       </>}
+      {serverAnalysis && current && !current.assets.result && current.steps.every(step=>current.assets[step]) &&
+        <button type="button" disabled={serverAnalysis.running} onClick={()=>void action(()=>analyzeOnServer(false))}>Reconstruct saved robust captures</button>}
       <button type="button" disabled={!selected} onClick={() => void action(download)}>Download experiment bundle</button>
       <label>Import experiment bundle <input type="file" accept=".fresnel-exp" onChange={e => {
         const file = e.target.files?.[0]; e.target.value = '';
@@ -231,6 +258,7 @@ export function MeasurementArchive({anchorId, pluginId, parameters, steps, files
       <button type="button" onClick={() => {setAuth(''); setSaved([]); select(''); setPending(null); setStatus(''); setError('');}}>Sign out</button>
     </fieldset>}
     {tracking && <button type="button" onClick={() => { analysis?.stop(); void finishAnalysis('cancelled'); }}>Cancel saved analysis</button>}
+    {serverAnalysis?.running && <button type="button" onClick={()=>void serverAnalysis.stop().catch(e=>setError(e instanceof Error?e.message:String(e)))}>Cancel robust reconstruction</button>}
     {status && <p role="status">{status}</p>}{error && <p role="alert">{error}</p>}
   </details>;
 }

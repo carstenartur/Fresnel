@@ -13,6 +13,7 @@ export interface Pattern {
 export interface Manifest {
   algorithmVersion: string; sequenceId: string; coordinateSystem: string; geometry: Geometry;
   conditionNumber: number; patterns: Pattern[];
+  method?: 'ROBUST_SIX';
 }
 export interface Source { patternId: string; sha256: string; name: string; width: number; height: number; lastModified: number; transform: Transform|null; clippedFraction: number }
 export interface Result { width: number; height: number; grid: Grid; sources: Source[]; warnings: string[]; roi:Region }

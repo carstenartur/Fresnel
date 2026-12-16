@@ -33,6 +33,13 @@ identifiers:
     description: "Software archive across all releases"
 references:
   - type: software
+    title: "Regelsuche 0.5.5"
+    authors:
+      - family-names: Hammer
+        given-names: Carsten
+    version: "0.5.5"
+    doi: "10.5281/zenodo.25141550"
+  - type: software
     title: "Regelsuche"
     authors:
       - family-names: Hammer

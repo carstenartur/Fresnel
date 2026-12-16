@@ -74,6 +74,18 @@ public class MeasurementSessions implements UploadCaptureSource<MeasurementSessi
         boolean ok = switch (plan.pluginId) {
             case "background-oriented-schlieren" -> validBosSteps(plan.steps);
             case "display-photometric-stereo" -> {
+                if ("ROBUST_SIX".equals(plan.parameters.path("method").asString(""))) {
+                    try {
+                        var geometry = json.treeToValue(plan.parameters.get("geometry"),
+                                org.fresnel.measurement.photometry.DisplayGeometry.class);
+                        var selected = org.fresnel.measurement.photometry.RobustLightBundle.plan(geometry)
+                                .manifest().patterns().stream().map(p -> p.id()).toList();
+                        String evidence = plan.parameters.path("evidenceKind").asString("OPTICAL_UNVALIDATED");
+                        yield selected.equals(plan.steps) && Set.of("SYNTHETIC","OPTICAL_UNVALIDATED").contains(evidence);
+                    } catch (IllegalArgumentException | tools.jackson.core.JacksonException | NullPointerException e) {
+                        throw bad("Invalid robust acquisition geometry");
+                    }
+                }
                 var lights = new ArrayList<>(plan.steps);
                 lights.remove("dark");
                 lights.remove("flat");
@@ -250,6 +262,8 @@ public class MeasurementSessions implements UploadCaptureSource<MeasurementSessi
                 if (result) {
                     var data = json.readTree(Files.readAllBytes(stage));
                     if (data == null || !data.isObject()) throw bad("Expected a result JSON object");
+                    if ("ROBUST_SIX".equals(v.parameters().path("method").asString("")))
+                        RobustResultEvidence.verify(data,v,json);
                     asset = new Asset(expected, size, type, 0, 0);
                 } else {
                     asset = video ? BoundedMp4.inspect(stage, expected, size) : inspectImage(stage, expected, size, type);

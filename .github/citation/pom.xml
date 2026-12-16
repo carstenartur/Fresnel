@@ -39,6 +39,8 @@
     </dependency>
   </dependencies>
   <build>
+    <!-- Compile the same four checks that ordinary backend verification runs. -->
+    <testSourceDirectory>${project.basedir}/../../backend/src/test/java</testSourceDirectory>
     <plugins>
       <plugin>
         <artifactId>maven-resources-plugin</artifactId>
@@ -47,6 +49,11 @@
       <plugin>
         <artifactId>maven-compiler-plugin</artifactId>
         <version>3.16.0</version>
+        <configuration>
+          <testIncludes>
+            <testInclude>org/fresnel/backend/build/MavenCitationTest.java</testInclude>
+          </testIncludes>
+        </configuration>
       </plugin>
       <plugin>
         <artifactId>maven-surefire-plugin</artifactId>
@@ -54,6 +61,9 @@
         <configuration>
           <failIfNoTests>true</failIfNoTests>
           <workingDirectory>${project.basedir}/../..</workingDirectory>
+          <includes>
+            <include>org/fresnel/backend/build/MavenCitationTest.java</include>
+          </includes>
         </configuration>
       </plugin>
     </plugins>

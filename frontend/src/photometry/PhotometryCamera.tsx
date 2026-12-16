@@ -6,7 +6,7 @@ import {pluginId,type Geometry,type Manifest} from './data';
 
 const root='/api/experiments/photometry-captures';
 type Camera={id:string;name:string};
-type Creation={id:string;cameraId:string;manualLocksConfirmed:boolean;sequenceId:string};
+type Creation={id:string;cameraId:string;manualLocksConfirmed:boolean;sequenceId:string;method?:'ROBUST_SIX';evidenceKind?:'SYNTHETIC'|'OPTICAL_UNVALIDATED'};
 class CaptureRequestError extends Error {
   readonly status:number;
   constructor(status:number,message:string) { super(message); this.status=status; }
@@ -24,7 +24,7 @@ async function request<T>(auth:string,url:string,method='GET',body?:object,keepa
   }
   return r.json();
 }
-export function PhotometryCamera({manifest,onRestore}:{manifest:Manifest;onRestore:(g:Geometry,f:Record<string,File>,sourceSessionId:string)=>Promise<void>}) {
+export function PhotometryCamera({manifest,onRestore,evidenceKind}:{manifest:Manifest;evidenceKind?:'SYNTHETIC'|'OPTICAL_UNVALIDATED';onRestore:(g:Geometry,f:Record<string,File>,sourceSessionId:string,evidenceKind?:'SYNTHETIC'|'OPTICAL_UNVALIDATED')=>Promise<void>}) {
   const [auth,setAuth]=useState(''),[username,setUsername]=useState('');
   const [cameras,setCameras]=useState<Camera[]>([]),[cameraId,setCameraId]=useState(''),[locks,setLocks]=useState(false);
   const [sessions,setSessions]=useState<CameraSession[]>([]),[current,setCurrent]=useState<CameraSession|null>(null);
@@ -62,13 +62,13 @@ export function PhotometryCamera({manifest,onRestore}:{manifest:Manifest;onResto
   }
   async function create() {
     let plan=creating.current;
-    if (!plan || plan.sequenceId!==manifest.sequenceId) plan={id:crypto.randomUUID(),cameraId,manualLocksConfirmed:locks,sequenceId:manifest.sequenceId};
+    if (!plan || plan.sequenceId!==manifest.sequenceId) plan={id:crypto.randomUUID(),cameraId,manualLocksConfirmed:locks,sequenceId:manifest.sequenceId,method:manifest.method,evidenceKind};
     creating.current=plan;
     try {sessionStorage.setItem('fresnel.photo.create.'+username,JSON.stringify(plan));} catch { /* memory fallback */ }
     let next:CameraSession;
     try {
       next=await request<CameraSession>(auth,root+'/'+plan.id,'PUT',{cameraId:plan.cameraId,
-        geometry:manifest.geometry,manualLocksConfirmed:plan.manualLocksConfirmed});
+        geometry:manifest.geometry,manualLocksConfirmed:plan.manualLocksConfirmed,...(plan.method?{method:plan.method,evidenceKind:plan.evidenceKind}: {})});
     } catch (error) {
       // A capability rejection before persistence permits the operator to change settings.
       // An ambiguous network failure keeps the same creation UUID for a safe retry.
@@ -135,8 +135,10 @@ export function PhotometryCamera({manifest,onRestore}:{manifest:Manifest;onResto
   async function openCaptured() {
     if (!current) return;
     const path='/api/measurement-sessions/'+current.archiveId;
-    const saved=await request<{pluginId:string;parameters:Geometry;assets:Record<string,{sha256:string;byteLength:number;mediaType:string}>}>(auth,path);
+    const saved=await request<{pluginId:string;parameters:Geometry|{geometry:Geometry;method?:string;evidenceKind?:'SYNTHETIC'|'OPTICAL_UNVALIDATED'};assets:Record<string,{sha256:string;byteLength:number;mediaType:string}>}>(auth,path);
     if(saved.pluginId!==pluginId) throw new Error('Unexpected archived measurement.');
+    if(manifest.method==='ROBUST_SIX' && (!('method' in saved.parameters) || saved.parameters.method!=='ROBUST_SIX'))
+      throw new Error('The saved capture does not use this robust six-exposure plan.');
     const files:Record<string,File>={};
     for(const id of current.acceptedSteps) {
       const a=saved.assets[id];
@@ -148,7 +150,8 @@ export function PhotometryCamera({manifest,onRestore}:{manifest:Manifest;onResto
       if (a.byteLength!==blob.size || hash!==a.sha256) throw new Error('Invalid archived exposure checksum for '+id);
       files[id]=new File([blob],id+'.png',{type:a.mediaType});
     }
-    await onRestore(saved.parameters,files,current.archiveId);
+    await onRestore('geometry' in saved.parameters?saved.parameters.geometry:saved.parameters,files,current.archiveId,
+      'evidenceKind' in saved.parameters?saved.parameters.evidenceKind:undefined);
   }
   return <details id="photometry-camera" tabIndex={-1} onFocusCapture={activateCamera}><summary>Synchronized Photographer capture</summary>
     {!auth ? <form onSubmit={signIn}><fieldset disabled={busy}>
