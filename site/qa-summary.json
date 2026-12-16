@@ -1,1 +1,1 @@
-{"coveragePercent":85.9022,"minimumCoveragePercent":75.0,"tests":497,"passed":496,"failed":0,"skipped":1,"modules":["optics-core","measurement-core","backend"]}
+{"coveragePercent":86.5951,"minimumCoveragePercent":75.0,"tests":542,"passed":539,"failed":0,"skipped":3,"modules":["optics-core","measurement-core","backend"]}

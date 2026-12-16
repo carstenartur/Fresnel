@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang=""><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RobustPhotometry.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Fresnel Measurement Core</a> &gt; <a href="index.source.html" class="el_package">org.fresnel.measurement.photometry</a> &gt; <span class="el_source">RobustPhotometry.java</span></div><h1>RobustPhotometry.java</h1><pre class="source lang-java linenums">package org.fresnel.measurement.photometry;
+
+import de.regelsuche.sdk.optimization.MeasurementPlanning;
+import de.regelsuche.sdk.optimization.OptimizationBudget;
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+
+/**
+ * Bounded image adapter to Regelsuche's exact six-exposure reconstruction.
+ *
+ * &lt;p&gt;Inputs are raw linear luminances, including ambient light. The SDK owns all inversion and
+ * feasible-set calculations. Bounds describe the assumed linear model with at most one arbitrary
+ * bad reading and a closed absolute error tolerance; they are not statistical confidence intervals
+ * or a calibration of physical accuracy. Coordinate-wise interval midpoints are display estimates
+ * and need not be a feasible four-dimensional point. Invalid or interrupted pixels are never filled.
+ */
+public final class RobustPhotometry {
+    public static final int MAXIMUM_PIXELS = 4096;
+    private static final double SATURATION = .98;
+
+    public record Options(double errorTolerance, int maximumPixels, long maximumMillis,
+                          long maximumWorkPerPixel) {
+<span class="fc" id="L30">        public static final Options DEFAULT = new Options(.005, 1024, 60_000, 2_000_000);</span>
+<span class="fc" id="L31">        public Options {</span>
+<span class="pc bpc" id="L32" title="4 of 18 branches missed.">            if (!Double.isFinite(errorTolerance) || errorTolerance &lt; 0 || errorTolerance &gt; .1</span>
+                    || maximumPixels &lt; 1 || maximumPixels &gt; MAXIMUM_PIXELS
+                    || maximumMillis &lt; 1 || maximumMillis &gt; 120_000
+                    || maximumWorkPerPixel &lt; 1 || maximumWorkPerPixel &gt; 20_000_000)
+<span class="fc" id="L36">                throw new IllegalArgumentException(&quot;Invalid robust reconstruction limits&quot;);</span>
+<span class="fc" id="L37">        }</span>
+    }
+
+    /**
+     * Bounds have shape [ambient,gx,gy,gz][pixel]; normals use three consecutive entries per pixel.
+     * Only status VALID supports a displayed surface. AMBIGUOUS bounds are still model evidence.
+     * outlierMask is conservative evidence from the enclosing coordinate box; a zero bit does not
+     * prove an exposure was correct. suspectMask only describes residuals of the illustrative center.
+     * All arrays must be interpreted together with status; zero-filled invalid cells are not data.
+     */
+<span class="fc" id="L47">    public record Result(int width, int height, double[][] lower, double[][] upper,</span>
+                         double[] normals, double[] albedo, double[] ambient, double[] uncertainty,
+                         int[] outlierMask, int[] suspectMask, String[] status,
+                         int validPixels, int processedPixels, long work, long elapsedMillis,
+                         String termination) {}
+
+    private RobustPhotometry() {}
+
+    public static Result reconstruct(List&lt;MeasurementPlanning.Light&gt; lights, int width, int height,
+            double[][] frames, Options options, BooleanSupplier cancelled) {
+<span class="fc" id="L57">        Objects.requireNonNull(lights); Objects.requireNonNull(frames);</span>
+<span class="fc" id="L58">        Objects.requireNonNull(options); Objects.requireNonNull(cancelled);</span>
+<span class="fc" id="L59">        long cells = (long) width * height;</span>
+<span class="pc bpc" id="L60" title="3 of 10 branches missed.">        if (width &lt; 1 || height &lt; 1 || cells &gt; options.maximumPixels() || frames.length != 6 || lights.size() != 6)</span>
+<span class="fc" id="L61">            throw new IllegalArgumentException(&quot;Require six mapped exposures and a bounded positive image grid&quot;);</span>
+<span class="fc" id="L62">        int n = (int) cells;</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">        for (double[] frame : frames)</span>
+<span class="pc bpc" id="L64" title="1 of 4 branches missed.">            if (frame == null || frame.length != n) throw new IllegalArgumentException(&quot;Exposure dimensions differ&quot;);</span>
+<span class="fc bfc" id="L65" title="All 2 branches covered.">        if (new HashSet&lt;&gt;(lights.stream().map(MeasurementPlanning.Light::id).toList()).size() != 6)</span>
+<span class="fc" id="L66">            throw new IllegalArgumentException(&quot;Duplicate illumination identifiers&quot;);</span>
+<span class="fc" id="L67">        List&lt;MeasurementPlanning.Light&gt; exactLights = List.copyOf(lights);</span>
+<span class="fc" id="L68">        var error = MeasurementPlanning.Ratio.decimal(BigDecimal.valueOf(options.errorTolerance()));</span>
+<span class="fc" id="L69">        double[][] rows = rows(exactLights);</span>
+<span class="fc" id="L70">        double[][] lower = new double[4][n], upper = new double[4][n];</span>
+<span class="fc" id="L71">        double[] normals = new double[3*n], albedo = new double[n], ambient = new double[n], uncertainty = new double[n];</span>
+<span class="fc" id="L72">        int[] outliers = new int[n], suspects = new int[n];</span>
+<span class="fc" id="L73">        String[] statuses = new String[n];</span>
+<span class="fc" id="L74">        Arrays.fill(statuses, &quot;NOT_PROCESSED&quot;);</span>
+<span class="fc" id="L75">        int valid = 0, processed = 0;</span>
+<span class="fc" id="L76">        long work = 0, start = System.nanoTime();</span>
+<span class="fc" id="L77">        long duration = TimeUnit.MILLISECONDS.toNanos(options.maximumMillis());</span>
+<span class="fc" id="L78">        String termination = &quot;COMPLETE&quot;;</span>
+<span class="fc" id="L79">        boolean partial = false;</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        for (int p = 0; p &lt; n; p++) {</span>
+<span class="pc bpc" id="L81" title="1 of 4 branches missed.">            if (cancelled.getAsBoolean() || Thread.currentThread().isInterrupted()) {</span>
+<span class="fc" id="L82">                termination = &quot;CANCELLED&quot;; Arrays.fill(statuses, p, n, termination); break;</span>
+            }
+<span class="fc" id="L84">            long remaining = duration - (System.nanoTime() - start);</span>
+<span class="fc bfc" id="L85" title="All 2 branches covered.">            if (remaining &lt;= 0) {</span>
+<span class="fc" id="L86">                termination = &quot;TIME_LIMIT&quot;; Arrays.fill(statuses, p, n, termination); break;</span>
+            }
+<span class="fc" id="L88">            processed++;</span>
+<span class="fc" id="L89">            int clipped = 0;</span>
+<span class="fc" id="L90">            boolean malformed = false;</span>
+<span class="fc" id="L91">            var readings = new ArrayList&lt;MeasurementPlanning.Ratio&gt;(6);</span>
+<span class="fc bfc" id="L92" title="All 2 branches covered.">            for (double[] frame : frames) {</span>
+<span class="fc" id="L93">                double reading = frame[p];</span>
+<span class="pc bpc" id="L94" title="2 of 6 branches missed.">                if (!Double.isFinite(reading) || reading &lt; 0 || reading &gt; 1) { malformed = true; break; }</span>
+<span class="fc bfc" id="L95" title="All 2 branches covered.">                if (reading &gt;= SATURATION) clipped++;</span>
+<span class="fc" id="L96">                readings.add(MeasurementPlanning.Ratio.decimal(BigDecimal.valueOf(reading)));</span>
+            }
+<span class="fc bfc" id="L98" title="All 2 branches covered.">            if (malformed) { statuses[p] = &quot;NONFINITE&quot;; continue; }</span>
+<span class="fc bfc" id="L99" title="All 2 branches covered.">            if (clipped &gt; 1) { statuses[p] = &quot;SATURATED&quot;; continue; }</span>
+<span class="fc" id="L100">            var budget = new OptimizationBudget(options.maximumWorkPerPixel(), 2048, 32,</span>
+<span class="fc" id="L101">                    Math.max(1, Math.min(5000, TimeUnit.NANOSECONDS.toMillis(remaining))));</span>
+<span class="fc" id="L102">            var calculation = MeasurementPlanning.reconstructPhotometry(exactLights, readings, error,</span>
+<span class="pc bpc" id="L103" title="1 of 4 branches missed.">                    budget, () -&gt; cancelled.getAsBoolean() || System.nanoTime() - start &gt;= duration);</span>
+<span class="fc" id="L104">            work += calculation.work();</span>
+<span class="fc bfc" id="L105" title="All 2 branches covered.">            if (calculation.status() != MeasurementPlanning.CalculationStatus.COMPLETE) {</span>
+<span class="fc" id="L106">                statuses[p] = calculation.status().name(); partial = true;</span>
+<span class="fc bfc" id="L107" title="All 2 branches covered.">                if (calculation.status() == MeasurementPlanning.CalculationStatus.CANCELLED) {</span>
+<span class="pc bpc" id="L108" title="1 of 2 branches missed.">                    termination = System.nanoTime() - start &gt;= duration ? &quot;TIME_LIMIT&quot; : &quot;CANCELLED&quot;;</span>
+<span class="fc" id="L109">                    Arrays.fill(statuses, p, n, termination); break;</span>
+                }
+                continue;
+            }
+<span class="fc bfc" id="L113" title="All 2 branches covered.">            if (calculation.value().isEmpty()) { statuses[p] = &quot;MODEL_MISMATCH&quot;; continue; }</span>
+<span class="fc" id="L114">            var bounds = calculation.value().orElseThrow();</span>
+<span class="fc" id="L115">            double[] center = new double[4];</span>
+<span class="fc" id="L116">            boolean finite = true;</span>
+<span class="fc bfc" id="L117" title="All 2 branches covered.">            for (int c = 0; c &lt; 4; c++) {</span>
+                // One outward ULP encloses the DECIMAL128-to-double conversion. Returned JSON
+                // never contains Infinity or NaN: an unrepresentable result becomes a masked cell.
+<span class="fc" id="L120">                double lo = Math.nextDown(value(bounds.lower().get(c)));</span>
+<span class="fc" id="L121">                double hi = Math.nextUp(value(bounds.upper().get(c)));</span>
+<span class="fc" id="L122">                center[c] = lo/2 + hi/2;</span>
+<span class="pc bpc" id="L123" title="3 of 6 branches missed.">                if (!Double.isFinite(lo) || !Double.isFinite(hi) || !Double.isFinite(center[c])) { finite = false; break; }</span>
+<span class="fc" id="L124">                lower[c][p] = lo; upper[c][p] = hi;</span>
+<span class="fc" id="L125">                uncertainty[p] = Math.max(uncertainty[p], hi/2 - lo/2);</span>
+            }
+<span class="pc bpc" id="L127" title="1 of 2 branches missed.">            if (!finite) {</span>
+<span class="nc bnc" id="L128" title="All 2 branches missed.">                for (int c = 0; c &lt; 4; c++) { lower[c][p] = 0; upper[c][p] = 0; }</span>
+<span class="nc" id="L129">                uncertainty[p] = 0; statuses[p] = &quot;NONFINITE_RESULT&quot;; continue;</span>
+            }
+<span class="fc" id="L131">            ambient[p] = center[0];</span>
+<span class="fc bfc" id="L132" title="All 2 branches covered.">            for (int light = 0; light &lt; 6; light++) {</span>
+<span class="fc" id="L133">                double prediction = center[0], predictedLow = lower[0][p], predictedHigh = upper[0][p];</span>
+<span class="fc bfc" id="L134" title="All 2 branches covered.">                for (int c = 1; c &lt; 4; c++) {</span>
+<span class="fc" id="L135">                    prediction += rows[light][c] * center[c];</span>
+<span class="fc" id="L136">                    double a = Math.nextDown(rows[light][c]), b = Math.nextUp(rows[light][c]);</span>
+<span class="fc" id="L137">                    double lo = lower[c][p], hi = upper[c][p];</span>
+<span class="fc" id="L138">                    double minimum = Math.min(Math.min(a*lo, a*hi), Math.min(b*lo, b*hi));</span>
+<span class="fc" id="L139">                    double maximum = Math.max(Math.max(a*lo, a*hi), Math.max(b*lo, b*hi));</span>
+<span class="fc" id="L140">                    predictedLow = Math.nextDown(predictedLow + Math.nextDown(minimum));</span>
+<span class="fc" id="L141">                    predictedHigh = Math.nextUp(predictedHigh + Math.nextUp(maximum));</span>
+                }
+<span class="fc" id="L143">                double reading = frames[light][p];</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">                if (Math.nextDown(reading - options.errorTolerance()) &gt; predictedHigh</span>
+<span class="pc bpc" id="L145" title="1 of 2 branches missed.">                        || Math.nextUp(reading + options.errorTolerance()) &lt; predictedLow) outliers[p] |= 1 &lt;&lt; light;</span>
+<span class="fc bfc" id="L146" title="All 2 branches covered.">                if (Math.abs(reading - prediction) &gt; options.errorTolerance() + 1e-12) suspects[p] |= 1 &lt;&lt; light;</span>
+            }
+<span class="fc" id="L148">            double magnitude = Math.hypot(Math.hypot(center[1], center[2]), center[3]);</span>
+<span class="fc bfc" id="L149" title="All 2 branches covered.">            if (!Double.isFinite(magnitude)) { statuses[p] = &quot;NONFINITE_RESULT&quot;; continue; }</span>
+<span class="pc bpc" id="L150" title="1 of 4 branches missed.">            if (upper[3][p] &lt;= 0 || !(magnitude &gt; 1e-8)) { statuses[p] = &quot;NON_PHYSICAL&quot;; continue; }</span>
+<span class="fc bfc" id="L151" title="All 2 branches covered.">            if (lower[3][p] &lt;= 0) { statuses[p] = &quot;AMBIGUOUS&quot;; continue; }</span>
+<span class="fc" id="L152">            statuses[p] = &quot;VALID&quot;; valid++;</span>
+<span class="fc" id="L153">            albedo[p] = magnitude;</span>
+<span class="fc bfc" id="L154" title="All 2 branches covered.">            for (int c = 0; c &lt; 3; c++) normals[3*p+c] = center[c+1]/magnitude;</span>
+        }
+<span class="fc bfc" id="L156" title="All 4 branches covered.">        if (&quot;COMPLETE&quot;.equals(termination) &amp;&amp; partial) termination = &quot;PARTIAL&quot;;</span>
+<span class="fc" id="L157">        return new Result(width, height, lower, upper, normals, albedo, ambient, uncertainty,</span>
+                outliers, suspects, statuses, valid, processed, work,
+<span class="fc" id="L159">                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), termination);</span>
+    }
+
+    private static double[][] rows(List&lt;MeasurementPlanning.Light&gt; lights) {
+<span class="fc" id="L163">        double[][] rows = new double[6][4];</span>
+<span class="fc bfc" id="L164" title="All 2 branches covered.">        for (int i = 0; i &lt; 6; i++) {</span>
+<span class="fc" id="L165">            var light = lights.get(i);</span>
+<span class="fc" id="L166">            rows[i] = new double[]{1, value(light.x()), value(light.y()), value(light.z())};</span>
+<span class="fc bfc" id="L167" title="All 2 branches covered.">            for (double component : rows[i])</span>
+<span class="pc bpc" id="L168" title="1 of 2 branches missed.">                if (!Double.isFinite(component)) throw new IllegalArgumentException(&quot;Light coefficient cannot be represented&quot;);</span>
+        }
+<span class="fc" id="L170">        return rows;</span>
+    }
+
+    private static double value(MeasurementPlanning.Ratio ratio) {
+<span class="fc" id="L174">        return new BigDecimal(ratio.numerator()).divide(new BigDecimal(ratio.denominator()), MathContext.DECIMAL128).doubleValue();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.16.202610240946</span></div></body></html>

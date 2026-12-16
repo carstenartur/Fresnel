@@ -2,6 +2,7 @@
 
 import org.fresnel.measurement.photometry.DisplayGeometry;
 import org.fresnel.measurement.photometry.DisplayIlluminationSequenceGenerator;
+import org.fresnel.measurement.photometry.RegelsucheSdk;
 import org.fresnel.measurement.photometry.RobustLightBundle;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -13,59 +14,92 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
-/** Stateless pattern generation; user images remain in the operator's browser. */
+/** Stateless illumination planning; capture and reconstruction live in measurement sessions. */
 @RestController
 @RequestMapping(&quot;/api/measurements/display-photometric-stereo&quot;)
 public class DisplayPhotometryController {
-<span class="fc" id="L25">    public static final Set&lt;String&gt; FIELDS = Arrays.stream(DisplayGeometry.class.getRecordComponents())</span>
-<span class="fc" id="L26">            .map(java.lang.reflect.RecordComponent::getName).collect(Collectors.toUnmodifiableSet());</span>
+<span class="fc" id="L28">    public static final Set&lt;String&gt; FIELDS = Arrays.stream(DisplayGeometry.class.getRecordComponents())</span>
+<span class="fc" id="L29">            .map(java.lang.reflect.RecordComponent::getName).collect(Collectors.toUnmodifiableSet());</span>
     private final ObjectMapper mapper;
-<span class="fc" id="L28">    private final Semaphore permits = new Semaphore(2);</span>
-<span class="fc" id="L29">    public DisplayPhotometryController(ObjectMapper mapper) { this.mapper = mapper; }</span>
+<span class="fc" id="L31">    private final Semaphore permits = new Semaphore(2);</span>
+<span class="fc" id="L32">    public DisplayPhotometryController(ObjectMapper mapper) { this.mapper = mapper; }</span>
 
     @PostMapping(&quot;/sequence&quot;)
     public DisplayIlluminationSequenceGenerator.Manifest sequence(@RequestBody JsonNode supplied) {
-<span class="nc" id="L33">        var settings = geometry(supplied);</span>
-<span class="nc" id="L34">        return bounded(() -&gt; DisplayIlluminationSequenceGenerator.generate(settings));</span>
+<span class="nc" id="L36">        var settings = geometry(supplied);</span>
+<span class="nc" id="L37">        return bounded(() -&gt; DisplayIlluminationSequenceGenerator.generate(settings));</span>
     }
 
     @PostMapping(value = &quot;/patterns/{id}&quot;, produces = MediaType.IMAGE_PNG_VALUE)
     public ResponseEntity&lt;byte[]&gt; pattern(@PathVariable(&quot;id&quot;) String id, @RequestBody JsonNode supplied) {
-<span class="nc" id="L39">        var settings = geometry(supplied);</span>
-<span class="nc" id="L40">        return bounded(() -&gt; ResponseEntity.ok().contentType(MediaType.IMAGE_PNG)</span>
-<span class="nc" id="L41">                .body(DisplayIlluminationSequenceGenerator.png(settings, id)));</span>
+<span class="nc" id="L42">        var settings = geometry(supplied);</span>
+<span class="nc" id="L43">        return bounded(() -&gt; ResponseEntity.ok().contentType(MediaType.IMAGE_PNG)</span>
+<span class="nc" id="L44">                .body(DisplayIlluminationSequenceGenerator.png(settings, id)));</span>
     }
 
     @PostMapping(value = &quot;/robust-candidates&quot;, produces = &quot;application/zip&quot;)
     public ResponseEntity&lt;byte[]&gt; robustCandidates(@RequestBody JsonNode supplied) {
-<span class="fc" id="L46">        var settings = geometry(supplied);</span>
-<span class="fc" id="L47">        return bounded(() -&gt; ResponseEntity.ok().contentType(MediaType.parseMediaType(&quot;application/zip&quot;))</span>
-<span class="fc" id="L48">                .header(HttpHeaders.CONTENT_DISPOSITION, &quot;attachment; filename=robust-light-candidates.zip&quot;)</span>
-<span class="fc" id="L49">                .body(RobustLightBundle.generate(settings)));</span>
+<span class="fc" id="L49">        var settings = geometry(supplied);</span>
+<span class="fc" id="L50">        return bounded(() -&gt; ResponseEntity.ok().contentType(MediaType.parseMediaType(&quot;application/zip&quot;))</span>
+<span class="fc" id="L51">                .header(HttpHeaders.CONTENT_DISPOSITION, &quot;attachment; filename=robust-light-candidates.zip&quot;)</span>
+<span class="fc" id="L52">                .body(RobustLightBundle.generate(settings)));</span>
+    }
+
+    @PostMapping(&quot;/robust-plan&quot;)
+    public Map&lt;String,Object&gt; robustPlan(@RequestBody JsonNode supplied) {
+<span class="fc" id="L57">        var settings = geometry(supplied);</span>
+<span class="fc" id="L58">        return bounded(() -&gt; {</span>
+<span class="fc" id="L59">            var plan = RobustLightBundle.plan(settings);</span>
+<span class="fc" id="L60">            var manifest = plan.manifest();</span>
+<span class="fc" id="L61">            var result = new LinkedHashMap&lt;String,Object&gt;();</span>
+<span class="fc" id="L62">            result.put(&quot;algorithmVersion&quot;,manifest.algorithmVersion());</span>
+<span class="fc" id="L63">            result.put(&quot;sequenceId&quot;,manifest.sequenceId());</span>
+<span class="fc" id="L64">            result.put(&quot;coordinateSystem&quot;,manifest.coordinateSystem());</span>
+<span class="fc" id="L65">            result.put(&quot;geometry&quot;,manifest.geometry());</span>
+<span class="fc" id="L66">            result.put(&quot;conditionNumber&quot;,manifest.conditionNumber());</span>
+<span class="fc" id="L67">            result.put(&quot;patterns&quot;,manifest.patterns());</span>
+<span class="fc" id="L68">            result.put(&quot;method&quot;,&quot;ROBUST_SIX&quot;);</span>
+<span class="fc" id="L69">            result.put(&quot;sdkVersion&quot;,RegelsucheSdk.version());</span>
+<span class="fc" id="L70">            result.put(&quot;worstInverseInfinityNorm&quot;,plan.worstInverseInfinityNorm());</span>
+<span class="fc" id="L71">            result.put(&quot;subsets&quot;,plan.subsets());</span>
+<span class="fc" id="L72">            result.put(&quot;robust&quot;,plan.robust());</span>
+<span class="fc" id="L73">            result.put(&quot;calibratedLights&quot;,plan.lights().stream().map(l -&gt; Map.of(</span>
+<span class="fc" id="L74">                    &quot;id&quot;,l.id(),&quot;x&quot;,l.x().toString(),&quot;y&quot;,l.y().toString(),&quot;z&quot;,l.z().toString())).toList());</span>
+<span class="fc" id="L75">            return result;</span>
+        });
+    }
+
+    @PostMapping(value = &quot;/robust-patterns/{id}&quot;, produces = MediaType.IMAGE_PNG_VALUE)
+    public ResponseEntity&lt;byte[]&gt; robustPattern(@PathVariable(&quot;id&quot;) String id, @RequestBody JsonNode supplied) {
+<span class="fc" id="L81">        var settings = geometry(supplied);</span>
+<span class="fc" id="L82">        return bounded(() -&gt; ResponseEntity.ok().contentType(MediaType.IMAGE_PNG)</span>
+<span class="fc" id="L83">                .body(RobustLightBundle.png(settings,id)));</span>
     }
 
     private DisplayGeometry geometry(JsonNode input) {
-<span class="pc bpc" id="L53" title="1 of 4 branches missed.">        if (!input.isObject() || input.size() != FIELDS.size())</span>
-<span class="fc" id="L54">            throw new IllegalArgumentException(&quot;Supply exactly the display geometry fields from the plugin schema&quot;);</span>
-<span class="pc bpc" id="L55" title="1 of 4 branches missed.">        for (var key : FIELDS) if (!input.path(key).isNumber())</span>
-<span class="nc" id="L56">            throw new IllegalArgumentException(&quot;Geometry fields must be numbers&quot;);</span>
-<span class="fc bfc" id="L57" title="All 2 branches covered.">        for (var key : Set.of(&quot;widthPx&quot;, &quot;heightPx&quot;, &quot;lightCount&quot;, &quot;settleDelayMs&quot;))</span>
-<span class="pc bpc" id="L58" title="1 of 2 branches missed.">            if (!input.get(key).isIntegralNumber()) throw new IllegalArgumentException(key + &quot; must be an integer&quot;);</span>
-<span class="fc" id="L59">        return mapper.convertValue(input, DisplayGeometry.class);</span>
+<span class="pc bpc" id="L87" title="1 of 4 branches missed.">        if (!input.isObject() || input.size() != FIELDS.size())</span>
+<span class="fc" id="L88">            throw new IllegalArgumentException(&quot;Supply exactly the display geometry fields from the plugin schema&quot;);</span>
+<span class="pc bpc" id="L89" title="1 of 4 branches missed.">        for (var key : FIELDS) if (!input.path(key).isNumber())</span>
+<span class="nc" id="L90">            throw new IllegalArgumentException(&quot;Geometry fields must be numbers&quot;);</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">        for (var key : Set.of(&quot;widthPx&quot;, &quot;heightPx&quot;, &quot;lightCount&quot;, &quot;settleDelayMs&quot;))</span>
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">            if (!input.get(key).isIntegralNumber()) throw new IllegalArgumentException(key + &quot; must be an integer&quot;);</span>
+<span class="fc" id="L93">        return mapper.convertValue(input, DisplayGeometry.class);</span>
     }
     private &lt;T&gt; T bounded(Supplier&lt;T&gt; action) {
-<span class="pc bpc" id="L62" title="1 of 2 branches missed.">        if (!permits.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, &quot;Display generator busy&quot;);</span>
-<span class="fc" id="L63">        try { return action.get(); }</span>
-<span class="fc" id="L64">        finally { permits.release(); }</span>
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">        if (!permits.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, &quot;Display generator busy&quot;);</span>
+<span class="fc" id="L97">        try { return action.get(); }</span>
+<span class="fc" id="L98">        finally { permits.release(); }</span>
     }
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity&lt;String&gt; invalid(IllegalArgumentException error) {
-<span class="fc" id="L68">        return ResponseEntity.badRequest().contentType(MediaType.TEXT_PLAIN).body(error.getMessage());</span>
+<span class="fc" id="L102">        return ResponseEntity.badRequest().contentType(MediaType.TEXT_PLAIN).body(error.getMessage());</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.16.202610240946</span></div></body></html>

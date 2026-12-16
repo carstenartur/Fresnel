@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang=""><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RobustResultEvidence.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Fresnel Backend</a> &gt; <a href="index.source.html" class="el_package">org.fresnel.backend.measurement.session</a> &gt; <span class="el_source">RobustResultEvidence.java</span></div><h1>RobustResultEvidence.java</h1><pre class="source lang-java linenums">package org.fresnel.backend.measurement.session;
+
+import org.fresnel.measurement.photometry.DisplayGeometry;
+import org.fresnel.measurement.photometry.RobustLightBundle;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import java.util.List;
+import java.util.Set;
+import static org.fresnel.backend.measurement.session.MeasurementSessions.bad;
+
+/** Structural and source-identity validation, not a second mathematical reconstruction. */
+final class RobustResultEvidence {
+<span class="fc" id="L13">    private static final Set&lt;String&gt; STATUSES = Set.of(&quot;VALID&quot;,&quot;NONFINITE&quot;,&quot;SATURATED&quot;,&quot;MODEL_MISMATCH&quot;,</span>
+            &quot;NON_PHYSICAL&quot;,&quot;AMBIGUOUS&quot;,&quot;NONFINITE_RESULT&quot;,&quot;NOT_PROCESSED&quot;,&quot;CANCELLED&quot;,&quot;TIME_LIMIT&quot;,
+            &quot;WORK_LIMIT&quot;,&quot;TERM_LIMIT&quot;,&quot;CANDIDATE_LIMIT&quot;,&quot;LIGHT_CATALOGUE_LIMIT&quot;,&quot;RUNTIME_BIT_LIMIT&quot;);
+    private RobustResultEvidence() {}
+
+    static void verify(JsonNode result, MeasurementSessions.View view, ObjectMapper json) {
+<span class="pc bpc" id="L19" title="1 of 2 branches missed.">        require(&quot;fresnel-robust-photometry/1&quot;.equals(result.path(&quot;format&quot;).asString(&quot;&quot;))</span>
+<span class="pc bpc" id="L20" title="1 of 2 branches missed.">                &amp;&amp; &quot;ROBUST_SIX&quot;.equals(result.path(&quot;method&quot;).asString(&quot;&quot;)),&quot;format does not identify a robust reconstruction&quot;);</span>
+<span class="fc" id="L21">        var geometry = json.treeToValue(view.parameters().get(&quot;geometry&quot;),DisplayGeometry.class);</span>
+<span class="fc" id="L22">        var plan = RobustLightBundle.plan(geometry);</span>
+<span class="fc" id="L23">        require(plan.manifest().sequenceId().equals(result.path(&quot;sequenceId&quot;).asString(&quot;&quot;)),&quot;illumination sequence differs&quot;);</span>
+<span class="fc" id="L24">        require(view.steps().equals(plan.lights().stream().map(l -&gt; l.id()).toList()),&quot;selected lights differ&quot;);</span>
+<span class="pc bpc" id="L25" title="2 of 4 branches missed.">        require(result.path(&quot;patternIds&quot;).isArray() &amp;&amp; result.path(&quot;patternIds&quot;).size() == 6</span>
+<span class="pc bpc" id="L26" title="2 of 4 branches missed.">                &amp;&amp; result.path(&quot;sourceHashes&quot;).isObject() &amp;&amp; result.path(&quot;sourceHashes&quot;).size() == 6</span>
+<span class="pc bpc" id="L27" title="2 of 4 branches missed.">                &amp;&amp; result.path(&quot;calibratedLights&quot;).isArray() &amp;&amp; result.path(&quot;calibratedLights&quot;).size() == 6,&quot;source mapping is incomplete&quot;);</span>
+<span class="fc bfc" id="L28" title="All 2 branches covered.">        for (int i = 0; i &lt; 6; i++) {</span>
+<span class="fc" id="L29">            String id = view.steps().get(i);</span>
+<span class="fc" id="L30">            var source = view.assets().get(id);</span>
+<span class="fc" id="L31">            var light = plan.lights().get(i);</span>
+<span class="fc" id="L32">            var savedLight = result.path(&quot;calibratedLights&quot;).get(i);</span>
+<span class="pc bpc" id="L33" title="2 of 4 branches missed.">            require(source != null &amp;&amp; id.equals(result.path(&quot;patternIds&quot;).get(i).asString(&quot;&quot;))</span>
+<span class="fc bfc" id="L34" title="All 2 branches covered.">                    &amp;&amp; source.sha256().equals(result.path(&quot;sourceHashes&quot;).path(id).asString(&quot;&quot;)),&quot;source hashes or order differ&quot;);</span>
+<span class="pc bpc" id="L35" title="2 of 4 branches missed.">            require(id.equals(savedLight.path(&quot;id&quot;).asString(&quot;&quot;)) &amp;&amp; light.x().toString().equals(savedLight.path(&quot;x&quot;).asString(&quot;&quot;))</span>
+<span class="pc bpc" id="L36" title="1 of 2 branches missed.">                    &amp;&amp; light.y().toString().equals(savedLight.path(&quot;y&quot;).asString(&quot;&quot;))</span>
+<span class="pc bpc" id="L37" title="1 of 2 branches missed.">                    &amp;&amp; light.z().toString().equals(savedLight.path(&quot;z&quot;).asString(&quot;&quot;)),&quot;calibrated light coefficients differ&quot;);</span>
+        }
+<span class="fc" id="L39">        require(view.parameters().path(&quot;evidenceKind&quot;).asString(&quot;OPTICAL_UNVALIDATED&quot;)</span>
+<span class="fc" id="L40">                .equals(result.path(&quot;evidenceKind&quot;).asString(&quot;&quot;)),&quot;evidence kind differs&quot;);</span>
+<span class="pc bpc" id="L41" title="2 of 4 branches missed.">        require(result.path(&quot;physicalAccuracyValidated&quot;).isBoolean() &amp;&amp; !result.path(&quot;physicalAccuracyValidated&quot;).asBoolean(),</span>
+                &quot;must not claim physical validation&quot;);
+<span class="fc" id="L43">        require(&quot;RGB8_SRGB_GAMMA_LUMINANCE&quot;.equals(result.path(&quot;radiometry&quot;).asString(&quot;&quot;)),&quot;radiometry is unspecified&quot;);</span>
+<span class="fc" id="L44">        int width = integer(result,&quot;width&quot;,1,4096), height = integer(result,&quot;height&quot;,1,4096);</span>
+<span class="pc bpc" id="L45" title="1 of 2 branches missed.">        require((long) width*height &lt;= 4096,&quot;sample grid exceeds its limit&quot;);</span>
+<span class="fc" id="L46">        int n = width*height, step = integer(result,&quot;sampleStep&quot;,1,16384);</span>
+<span class="fc" id="L47">        int x = integer(result,&quot;sampleOriginX&quot;,0,16383), y = integer(result,&quot;sampleOriginY&quot;,0,16383);</span>
+<span class="fc" id="L48">        var source = view.assets().get(view.steps().getFirst());</span>
+<span class="pc bpc" id="L49" title="1 of 2 branches missed.">        require(integer(result,&quot;sourceWidth&quot;,1,16384) == source.width()</span>
+<span class="pc bpc" id="L50" title="1 of 2 branches missed.">                &amp;&amp; integer(result,&quot;sourceHeight&quot;,1,16384) == source.height()</span>
+<span class="pc bpc" id="L51" title="2 of 4 branches missed.">                &amp;&amp; x+(long)(width-1)*step &lt; source.width() &amp;&amp; y+(long)(height-1)*step &lt; source.height(),&quot;sampling coordinates differ from the sources&quot;);</span>
+<span class="pc bpc" id="L52" title="2 of 4 branches missed.">        require(result.path(&quot;lower&quot;).isArray() &amp;&amp; result.path(&quot;lower&quot;).size() == 4</span>
+<span class="pc bpc" id="L53" title="2 of 4 branches missed.">                &amp;&amp; result.path(&quot;upper&quot;).isArray() &amp;&amp; result.path(&quot;upper&quot;).size() == 4,&quot;coefficient bounds have the wrong shape&quot;);</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        for (int c = 0; c &lt; 4; c++) {</span>
+<span class="fc" id="L55">            finiteArray(result.path(&quot;lower&quot;).get(c),n);</span>
+<span class="fc" id="L56">            finiteArray(result.path(&quot;upper&quot;).get(c),n);</span>
+<span class="fc bfc" id="L57" title="All 2 branches covered.">            for (int p = 0; p &lt; n; p++) require(result.path(&quot;lower&quot;).get(c).get(p).asDouble()</span>
+<span class="pc bpc" id="L58" title="1 of 2 branches missed.">                    &lt;= result.path(&quot;upper&quot;).get(c).get(p).asDouble(),&quot;coefficient bounds are inverted&quot;);</span>
+        }
+<span class="fc" id="L60">        finiteArray(result.path(&quot;normals&quot;),3*n);</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">        for (String field : List.of(&quot;albedo&quot;,&quot;ambient&quot;,&quot;uncertainty&quot;)) finiteArray(result.path(field),n);</span>
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        for (String field : List.of(&quot;outlierMask&quot;,&quot;suspectMask&quot;)) {</span>
+<span class="pc bpc" id="L63" title="2 of 4 branches missed.">            var values = result.path(field); require(values.isArray() &amp;&amp; values.size() == n,&quot;outlier mask has the wrong shape&quot;);</span>
+<span class="pc bpc" id="L64" title="3 of 8 branches missed.">            for (var value : values) require(value.isIntegralNumber() &amp;&amp; value.asLong() &gt;= 0 &amp;&amp; value.asLong() &lt; 64,&quot;invalid outlier mask&quot;);</span>
+<span class="fc" id="L65">        }</span>
+<span class="pc bpc" id="L66" title="2 of 4 branches missed.">        var statuses = result.path(&quot;status&quot;); require(statuses.isArray() &amp;&amp; statuses.size() == n,&quot;status mask has the wrong shape&quot;);</span>
+<span class="fc" id="L67">        int valid = 0;</span>
+<span class="fc bfc" id="L68" title="All 4 branches covered.">        for (var status : statuses) { require(STATUSES.contains(status.asString(&quot;&quot;)),&quot;unknown pixel status&quot;); if (&quot;VALID&quot;.equals(status.asString())) valid++; }</span>
+<span class="pc bpc" id="L69" title="2 of 4 branches missed.">        require(integer(result,&quot;validPixels&quot;,0,n) == valid &amp;&amp; integer(result,&quot;processedPixels&quot;,0,n) &gt;= valid,&quot;pixel totals differ from the masks&quot;);</span>
+<span class="fc" id="L70">        require(Set.of(&quot;COMPLETE&quot;,&quot;PARTIAL&quot;,&quot;TIME_LIMIT&quot;).contains(result.path(&quot;termination&quot;).asString(&quot;&quot;)),&quot;invalid completion state&quot;);</span>
+<span class="fc" id="L71">    }</span>
+
+    private static int integer(JsonNode result, String field, int minimum, int maximum) {
+<span class="fc" id="L74">        var value = result.path(field);</span>
+<span class="pc bpc" id="L75" title="3 of 6 branches missed.">        require(value.isIntegralNumber() &amp;&amp; value.asLong() &gt;= minimum &amp;&amp; value.asLong() &lt;= maximum,&quot;invalid &quot; + field);</span>
+<span class="fc" id="L76">        return value.asInt();</span>
+    }
+    private static void finiteArray(JsonNode values, int length) {
+<span class="pc bpc" id="L79" title="2 of 4 branches missed.">        require(values.isArray() &amp;&amp; values.size() == length,&quot;numeric array has the wrong shape&quot;);</span>
+<span class="pc bpc" id="L80" title="2 of 6 branches missed.">        for (var value : values) require(value.isNumber() &amp;&amp; Double.isFinite(value.asDouble()),&quot;nonfinite numeric result&quot;);</span>
+<span class="fc" id="L81">    }</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">    private static void require(boolean valid, String reason) { if (!valid) throw bad(&quot;Robust result &quot; + reason); }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.16.202610240946</span></div></body></html>

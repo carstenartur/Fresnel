@@ -22,11 +22,20 @@ class PhotometryCapture {
 
 <span class="fc" id="L23">    PhotometryCapture(MeasurementSessions sessions, PhotometerCameras cameras) { this.sessions = sessions; this.cameras = cameras; }</span>
 <span class="fc" id="L24">    record Camera(String id, String name) {}</span>
-<span class="fc" id="L25">    record Selection(String cameraId, DisplayGeometry geometry, boolean manualLocksConfirmed) {}</span>
-<span class="fc" id="L26">    record Presentation(String pixelSha256, UUID presentationId) {}</span>
-<span class="fc" id="L27">    record View(UUID id, String sequenceId, String state, String nextStep, String pendingStep, List&lt;String&gt; acceptedSteps, UUID archiveId) {}</span>
-<span class="fc" id="L28">    record Observed(CaptureProvider.AssetMetadata asset, Instant completedAt) {}</span>
-<span class="fc" id="L29">    static final class Journal {</span>
+    record Selection(String cameraId, DisplayGeometry geometry, boolean manualLocksConfirmed, String method, String evidenceKind) {
+        Selection(String cameraId, DisplayGeometry geometry, boolean manualLocksConfirmed) {
+<span class="fc" id="L27">            this(cameraId,geometry,manualLocksConfirmed,null,null);</span>
+<span class="fc" id="L28">        }</span>
+<span class="fc" id="L29">        Selection {</span>
+<span class="pc bpc" id="L30" title="1 of 4 branches missed.">            if (method != null &amp;&amp; !Set.of(&quot;LEGACY&quot;,&quot;ROBUST_SIX&quot;).contains(method)) throw bad(&quot;Unknown reconstruction method&quot;);</span>
+<span class="pc bpc" id="L31" title="1 of 4 branches missed.">            if (evidenceKind != null &amp;&amp; !Set.of(&quot;SYNTHETIC&quot;,&quot;OPTICAL_UNVALIDATED&quot;).contains(evidenceKind))</span>
+<span class="nc" id="L32">                throw bad(&quot;Unknown measurement evidence kind&quot;);</span>
+<span class="fc" id="L33">        }</span>
+    }
+<span class="fc" id="L35">    record Presentation(String pixelSha256, UUID presentationId) {}</span>
+<span class="fc" id="L36">    record View(UUID id, String sequenceId, String state, String nextStep, String pendingStep, List&lt;String&gt; acceptedSteps, UUID archiveId) {}</span>
+<span class="fc" id="L37">    record Observed(CaptureProvider.AssetMetadata asset, Instant completedAt) {}</span>
+<span class="fc" id="L38">    static final class Journal {</span>
         public String sequenceId, binding, camera, createKey, remote;
         public boolean manualLocksConfirmed, cancelled, cancelling;
         public CapturePlan plan;
@@ -34,157 +43,162 @@ class PhotometryCapture {
         public UUID presentation;
         public Instant presentedAt;
         public Observed observed;
-<span class="fc" id="L37">        public Map&lt;String,Observed&gt; accepted = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L46">        public Map&lt;String,Observed&gt; accepted = new LinkedHashMap&lt;&gt;();</span>
         View view(UUID id) {
-<span class="fc bfc" id="L39" title="All 2 branches covered.">            String next = plan.steps().stream().map(CapturePlan.Step::id).filter(s -&gt; !accepted.containsKey(s)).findFirst().orElse(null);</span>
-<span class="pc bpc" id="L40" title="2 of 6 branches missed.">            String state = cancelled ? &quot;CANCELLED&quot; : cancelling ? &quot;CANCELLING&quot; : remote == null ? &quot;CREATING&quot; :</span>
-<span class="fc bfc" id="L41" title="All 4 branches covered.">                    next == null ? &quot;COMPLETED&quot; : pending != null ? &quot;AWAITING_ACCEPTANCE&quot; : &quot;READY&quot;;</span>
-<span class="pc bpc" id="L42" title="1 of 4 branches missed.">            return new View(id, sequenceId, state, cancelled || cancelling ? null : next, pending, List.copyOf(accepted.keySet()), id);</span>
+<span class="fc bfc" id="L48" title="All 2 branches covered.">            String next = plan.steps().stream().map(CapturePlan.Step::id).filter(s -&gt; !accepted.containsKey(s)).findFirst().orElse(null);</span>
+<span class="pc bpc" id="L49" title="2 of 6 branches missed.">            String state = cancelled ? &quot;CANCELLED&quot; : cancelling ? &quot;CANCELLING&quot; : remote == null ? &quot;CREATING&quot; :</span>
+<span class="fc bfc" id="L50" title="All 4 branches covered.">                    next == null ? &quot;COMPLETED&quot; : pending != null ? &quot;AWAITING_ACCEPTANCE&quot; : &quot;READY&quot;;</span>
+<span class="pc bpc" id="L51" title="1 of 4 branches missed.">            return new View(id, sequenceId, state, cancelled || cancelling ? null : next, pending, List.copyOf(accepted.keySet()), id);</span>
         }
     }
 
     List&lt;Camera&gt; cameras() {
-<span class="fc" id="L47">        return cameras.use(g -&gt; g.devices().stream().map(d -&gt; new Camera(g.selection(d.id()), d.displayName())).toList());</span>
+<span class="fc" id="L56">        return cameras.use(g -&gt; g.devices().stream().map(d -&gt; new Camera(g.selection(d.id()), d.displayName())).toList());</span>
     }
     List&lt;View&gt; list(String owner) throws IOException {
-<span class="fc" id="L50">        var result = new ArrayList&lt;View&gt;();</span>
-<span class="pc bpc" id="L51" title="1 of 6 branches missed.">        for (var v : sessions.list(owner)) if (PROVIDER.equals(v.captureProvider()) &amp;&amp; PLUGIN.equals(v.pluginId())</span>
-<span class="pc bpc" id="L52" title="1 of 2 branches missed.">                &amp;&amp; Files.isRegularFile(journal(owner,v.id()))) result.add(read(owner,v.id()).view(v.id()));</span>
-<span class="fc" id="L53">        return result;</span>
+<span class="fc" id="L59">        var result = new ArrayList&lt;View&gt;();</span>
+<span class="pc bpc" id="L60" title="1 of 6 branches missed.">        for (var v : sessions.list(owner)) if (PROVIDER.equals(v.captureProvider()) &amp;&amp; PLUGIN.equals(v.pluginId())</span>
+<span class="pc bpc" id="L61" title="1 of 2 branches missed.">                &amp;&amp; Files.isRegularFile(journal(owner,v.id()))) result.add(read(owner,v.id()).view(v.id()));</span>
+<span class="fc" id="L62">        return result;</span>
     }
-<span class="fc" id="L55">    View get(String owner, UUID id) throws IOException { return read(owner,id).view(id); }</span>
+<span class="fc" id="L64">    View get(String owner, UUID id) throws IOException { return read(owner,id).view(id); }</span>
 
     View create(String owner, UUID id, Selection selection) {
-<span class="pc bpc" id="L58" title="3 of 6 branches missed.">        if (selection == null || selection.geometry == null || selection.cameraId == null) throw bad(&quot;Missing geometry or camera&quot;);</span>
-<span class="fc" id="L59">        return operate(owner, g -&gt; {</span>
-<span class="fc" id="L60">            Path file = journal(owner,id);</span>
+<span class="pc bpc" id="L67" title="3 of 6 branches missed.">        if (selection == null || selection.geometry == null || selection.cameraId == null) throw bad(&quot;Missing geometry or camera&quot;);</span>
+<span class="fc" id="L68">        boolean robust = &quot;ROBUST_SIX&quot;.equals(selection.method);</span>
+<span class="fc bfc" id="L69" title="All 2 branches covered.">        var parameters = robust ? sessions.json.valueToTree(Map.of(&quot;method&quot;,&quot;ROBUST_SIX&quot;,&quot;geometry&quot;,selection.geometry,</span>
+<span class="fc" id="L70">                &quot;evidenceKind&quot;,Objects.requireNonNullElse(selection.evidenceKind,&quot;OPTICAL_UNVALIDATED&quot;)))</span>
+<span class="fc" id="L71">                : sessions.json.valueToTree(selection.geometry);</span>
+<span class="fc" id="L72">        return operate(owner, g -&gt; {</span>
+<span class="fc" id="L73">            Path file = journal(owner,id);</span>
             Journal j;
-<span class="fc bfc" id="L62" title="All 2 branches covered.">            if (Files.isRegularFile(file)) {</span>
-<span class="fc" id="L63">                j = read(owner,id);</span>
-<span class="pc bpc" id="L64" title="2 of 4 branches missed.">                if (!j.camera.equals(selection.cameraId) || j.manualLocksConfirmed != selection.manualLocksConfirmed ||</span>
-<span class="pc bpc" id="L65" title="1 of 2 branches missed.">                        !sessions.get(owner,id).parameters().equals(sessions.json.valueToTree(selection.geometry)))</span>
-<span class="nc" id="L66">                    throw conflict(&quot;Capture settings differ from the saved plan&quot;);</span>
-<span class="pc bpc" id="L67" title="3 of 6 branches missed.">                if (j.cancelled || j.cancelling || j.remote != null) return j.view(id);</span>
-<span class="nc" id="L68">                checkGrant(j,g);</span>
+<span class="fc bfc" id="L75" title="All 2 branches covered.">            if (Files.isRegularFile(file)) {</span>
+<span class="fc" id="L76">                j = read(owner,id);</span>
+<span class="pc bpc" id="L77" title="2 of 4 branches missed.">                if (!j.camera.equals(selection.cameraId) || j.manualLocksConfirmed != selection.manualLocksConfirmed ||</span>
+<span class="fc bfc" id="L78" title="All 2 branches covered.">                        !sessions.get(owner,id).parameters().equals(parameters))</span>
+<span class="fc" id="L79">                    throw conflict(&quot;Capture settings differ from the saved plan&quot;);</span>
+<span class="pc bpc" id="L80" title="3 of 6 branches missed.">                if (j.cancelled || j.cancelling || j.remote != null) return j.view(id);</span>
+<span class="nc" id="L81">                checkGrant(j,g);</span>
             } else {
-<span class="fc" id="L70">                var device = g.devices().stream().filter(d -&gt; g.selection(d.id()).equals(selection.cameraId)).findFirst()</span>
-<span class="pc" id="L71">                        .orElseThrow(() -&gt; conflict(&quot;Selected camera is unavailable&quot;));</span>
-<span class="fc bfc" id="L72" title="All 2 branches covered.">                for (var requirement : List.of(STILL_CAPTURE, EXTERNAL_STEP_TRIGGER, DURABLE_MEDIA, SHA256_INTEGRITY))</span>
-<span class="pc bpc" id="L73" title="1 of 2 branches missed.">                    if (!g.descriptor().supports(requirement)) throw conflict(&quot;Photographer lacks &quot; + requirement);</span>
-<span class="pc bpc" id="L74" title="3 of 4 branches missed.">                boolean exposure = g.descriptor().supports(EXPOSURE_LOCK) &amp;&amp; device.supports(EXPOSURE_LOCK);</span>
-<span class="pc bpc" id="L75" title="3 of 4 branches missed.">                boolean focus = g.descriptor().supports(FOCUS_LOCK) &amp;&amp; device.supports(FOCUS_LOCK);</span>
-<span class="pc bpc" id="L76" title="3 of 6 branches missed.">                if ((!exposure || !focus) &amp;&amp; !selection.manualLocksConfirmed) throw conflict(&quot;Confirm manually locked exposure and focus&quot;);</span>
-<span class="fc" id="L77">                var manifest = DisplayIlluminationSequenceGenerator.generate(selection.geometry);</span>
-<span class="fc" id="L78">                var patterns = manifest.patterns();</span>
-<span class="pc bpc" id="L79" title="1 of 2 branches missed.">                if (patterns.size() &gt; g.descriptor().limits().maximumSteps()) throw conflict(&quot;Sequence exceeds the negotiated camera limit&quot;);</span>
-<span class="fc" id="L80">                var steps = new ArrayList&lt;CapturePlan.Step&gt;();</span>
-<span class="fc bfc" id="L81" title="All 2 branches covered.">                for (var p : patterns) steps.add(new CapturePlan.Step(p.id(), steps.size(), CapturePlan.Role.valueOf(p.role().name()),</span>
-<span class="fc" id="L82">                        CapturePlan.TriggerMode.EXTERNAL, Duration.ofMillis(selection.geometry.settleDelayMs()), p.id(), p.pixelSha256()));</span>
-<span class="fc" id="L83">                var plan = new CapturePlan(CapturePlan.WorkflowType.DISPLAY_PHOTOMETRIC_STEREO, device.id(),</span>
+<span class="fc" id="L83">                var device = g.devices().stream().filter(d -&gt; g.selection(d.id()).equals(selection.cameraId)).findFirst()</span>
+<span class="pc" id="L84">                        .orElseThrow(() -&gt; conflict(&quot;Selected camera is unavailable&quot;));</span>
+<span class="fc bfc" id="L85" title="All 2 branches covered.">                for (var requirement : List.of(STILL_CAPTURE, EXTERNAL_STEP_TRIGGER, DURABLE_MEDIA, SHA256_INTEGRITY))</span>
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">                    if (!g.descriptor().supports(requirement)) throw conflict(&quot;Photographer lacks &quot; + requirement);</span>
+<span class="pc bpc" id="L87" title="3 of 4 branches missed.">                boolean exposure = g.descriptor().supports(EXPOSURE_LOCK) &amp;&amp; device.supports(EXPOSURE_LOCK);</span>
+<span class="pc bpc" id="L88" title="3 of 4 branches missed.">                boolean focus = g.descriptor().supports(FOCUS_LOCK) &amp;&amp; device.supports(FOCUS_LOCK);</span>
+<span class="pc bpc" id="L89" title="3 of 6 branches missed.">                if ((!exposure || !focus) &amp;&amp; !selection.manualLocksConfirmed) throw conflict(&quot;Confirm manually locked exposure and focus&quot;);</span>
+<span class="fc bfc" id="L90" title="All 2 branches covered.">                var manifest = robust ? RobustLightBundle.plan(selection.geometry).manifest()</span>
+<span class="fc" id="L91">                        : DisplayIlluminationSequenceGenerator.generate(selection.geometry);</span>
+<span class="fc" id="L92">                var patterns = manifest.patterns();</span>
+<span class="pc bpc" id="L93" title="1 of 2 branches missed.">                if (patterns.size() &gt; g.descriptor().limits().maximumSteps()) throw conflict(&quot;Sequence exceeds the negotiated camera limit&quot;);</span>
+<span class="fc" id="L94">                var steps = new ArrayList&lt;CapturePlan.Step&gt;();</span>
+<span class="fc bfc" id="L95" title="All 2 branches covered.">                for (var p : patterns) steps.add(new CapturePlan.Step(p.id(), steps.size(), CapturePlan.Role.valueOf(p.role().name()),</span>
+<span class="fc" id="L96">                        CapturePlan.TriggerMode.EXTERNAL, Duration.ofMillis(selection.geometry.settleDelayMs()), p.id(), p.pixelSha256()));</span>
+<span class="fc" id="L97">                var plan = new CapturePlan(CapturePlan.WorkflowType.DISPLAY_PHOTOMETRIC_STEREO, device.id(),</span>
                         new CapturePlan.Requirements(exposure,focus,PNG), steps);
-<span class="fc" id="L85">                sessions.create(owner, id, new MeasurementSessions.Plan(PLUGIN,sessions.json.valueToTree(selection.geometry),</span>
-<span class="fc" id="L86">                        steps.stream().map(CapturePlan.Step::id).toList()), PROVIDER);</span>
-<span class="fc" id="L87">                j = new Journal(); j.sequenceId = manifest.sequenceId(); j.camera = selection.cameraId;</span>
-<span class="fc" id="L88">                j.binding = g.binding(); j.manualLocksConfirmed = selection.manualLocksConfirmed;</span>
-<span class="fc" id="L89">                j.plan = plan; j.createKey = UUID.randomUUID().toString();</span>
-<span class="fc" id="L90">                save(file,j);</span>
+<span class="fc" id="L99">                sessions.create(owner, id, new MeasurementSessions.Plan(PLUGIN,parameters,</span>
+<span class="fc" id="L100">                        steps.stream().map(CapturePlan.Step::id).toList()), PROVIDER);</span>
+<span class="fc" id="L101">                j = new Journal(); j.sequenceId = manifest.sequenceId(); j.camera = selection.cameraId;</span>
+<span class="fc" id="L102">                j.binding = g.binding(); j.manualLocksConfirmed = selection.manualLocksConfirmed;</span>
+<span class="fc" id="L103">                j.plan = plan; j.createKey = UUID.randomUUID().toString();</span>
+<span class="fc" id="L104">                save(file,j);</span>
             }
-<span class="fc" id="L92">            createRemote(j,g,id,file);</span>
-<span class="fc" id="L93">            return j.view(id);</span>
+<span class="fc" id="L106">            createRemote(j,g,id,file);</span>
+<span class="fc" id="L107">            return j.view(id);</span>
         });
     }
 
     View trigger(String owner, UUID id, String step, Presentation p) {
-<span class="fc" id="L98">        return operate(owner, g -&gt; {</span>
-<span class="fc" id="L99">            var j = read(owner,id);</span>
-<span class="fc" id="L100">            checkGrant(j,g);</span>
-<span class="fc" id="L101">            var planned = step(j, step, p);</span>
-<span class="pc bpc" id="L102" title="4 of 8 branches missed.">            if (j.cancelled || j.cancelling || j.remote == null || !step.equals(j.view(id).nextStep())) throw conflict(&quot;Step is not ready&quot;);</span>
-<span class="fc bfc" id="L103" title="All 2 branches covered.">            if (j.pending != null) {</span>
-<span class="pc bpc" id="L104" title="1 of 4 branches missed.">                if (!step.equals(j.pending) || !p.presentationId.equals(j.presentation)) throw conflict(&quot;Presentation changed; cancel this sequence&quot;);</span>
-<span class="pc bpc" id="L105" title="1 of 2 branches missed.">                if (j.observed != null) return j.view(id);</span>
+<span class="fc" id="L112">        return operate(owner, g -&gt; {</span>
+<span class="fc" id="L113">            var j = read(owner,id);</span>
+<span class="fc" id="L114">            checkGrant(j,g);</span>
+<span class="fc" id="L115">            var planned = step(j, step, p);</span>
+<span class="pc bpc" id="L116" title="4 of 8 branches missed.">            if (j.cancelled || j.cancelling || j.remote == null || !step.equals(j.view(id).nextStep())) throw conflict(&quot;Step is not ready&quot;);</span>
+<span class="fc bfc" id="L117" title="All 2 branches covered.">            if (j.pending != null) {</span>
+<span class="pc bpc" id="L118" title="1 of 4 branches missed.">                if (!step.equals(j.pending) || !p.presentationId.equals(j.presentation)) throw conflict(&quot;Presentation changed; cancel this sequence&quot;);</span>
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">                if (j.observed != null) return j.view(id);</span>
             } else {
-<span class="fc" id="L107">                j.pending = step; j.presentation = p.presentationId; j.presentedAt = Instant.now(); save(journal(owner,id),j);</span>
+<span class="fc" id="L121">                j.pending = step; j.presentation = p.presentationId; j.presentedAt = Instant.now(); save(journal(owner,id),j);</span>
             }
-<span class="fc" id="L109">            var result = g.provider().triggerStep(j.remote,step,new CaptureProvider.StepTrigger(step,planned.externalPatternSha256(),j.presentedAt),</span>
+<span class="fc" id="L123">            var result = g.provider().triggerStep(j.remote,step,new CaptureProvider.StepTrigger(step,planned.externalPatternSha256(),j.presentedAt),</span>
                     j.createKey + &quot;-&quot; + step);
-<span class="fc" id="L111">            var a = result.asset();</span>
-<span class="pc bpc" id="L112" title="3 of 6 branches missed.">            if (!j.remote.equals(a.sessionId()) || !step.equals(a.stepId()) || planned.role() != a.role() ||</span>
-<span class="pc bpc" id="L113" title="2 of 4 branches missed.">                    !&quot;image/png&quot;.equals(a.mediaType()) || a.byteLength() &gt; IMAGE_BYTES) throw conflict(&quot;Unexpected capture asset&quot;);</span>
-<span class="fc" id="L114">            j.observed = new Observed(a,result.completedAt()); save(journal(owner,id),j);</span>
-<span class="fc" id="L115">            return j.view(id);</span>
+<span class="fc" id="L125">            var a = result.asset();</span>
+<span class="pc bpc" id="L126" title="3 of 6 branches missed.">            if (!j.remote.equals(a.sessionId()) || !step.equals(a.stepId()) || planned.role() != a.role() ||</span>
+<span class="pc bpc" id="L127" title="2 of 4 branches missed.">                    !&quot;image/png&quot;.equals(a.mediaType()) || a.byteLength() &gt; IMAGE_BYTES) throw conflict(&quot;Unexpected capture asset&quot;);</span>
+<span class="fc" id="L128">            j.observed = new Observed(a,result.completedAt()); save(journal(owner,id),j);</span>
+<span class="fc" id="L129">            return j.view(id);</span>
         });
     }
 
     View accept(String owner, UUID id, String step, Presentation p) {
-<span class="fc" id="L120">        return operate(owner,g -&gt; {</span>
-<span class="fc" id="L121">            var j = read(owner,id);</span>
-<span class="fc" id="L122">            step(j,step,p);</span>
-<span class="fc bfc" id="L123" title="All 2 branches covered.">            if (j.accepted.containsKey(step)) return finish(owner,id,j);</span>
-<span class="fc" id="L124">            checkGrant(j,g);</span>
-<span class="pc bpc" id="L125" title="3 of 10 branches missed.">            if (j.cancelled || j.cancelling || !step.equals(j.pending) || !p.presentationId.equals(j.presentation) || j.observed == null)</span>
-<span class="fc" id="L126">                throw conflict(&quot;An uninterrupted presented exposure is required&quot;);</span>
-<span class="fc" id="L127">            var a = j.observed.asset();</span>
-<span class="fc" id="L128">            try (var source = g.provider().openAsset(j.remote,a.assetId(),CaptureProvider.FullAsset.INSTANCE)) {</span>
-<span class="fc" id="L129">                sessions.put(owner,id,step,a.mediaType(),a.sha256(),source,PROVIDER);</span>
+<span class="fc" id="L134">        return operate(owner,g -&gt; {</span>
+<span class="fc" id="L135">            var j = read(owner,id);</span>
+<span class="fc" id="L136">            step(j,step,p);</span>
+<span class="fc bfc" id="L137" title="All 2 branches covered.">            if (j.accepted.containsKey(step)) return finish(owner,id,j);</span>
+<span class="fc" id="L138">            checkGrant(j,g);</span>
+<span class="pc bpc" id="L139" title="3 of 10 branches missed.">            if (j.cancelled || j.cancelling || !step.equals(j.pending) || !p.presentationId.equals(j.presentation) || j.observed == null)</span>
+<span class="fc" id="L140">                throw conflict(&quot;An uninterrupted presented exposure is required&quot;);</span>
+<span class="fc" id="L141">            var a = j.observed.asset();</span>
+<span class="fc" id="L142">            try (var source = g.provider().openAsset(j.remote,a.assetId(),CaptureProvider.FullAsset.INSTANCE)) {</span>
+<span class="fc" id="L143">                sessions.put(owner,id,step,a.mediaType(),a.sha256(),source,PROVIDER);</span>
             }
-<span class="fc" id="L131">            j.accepted.put(step,j.observed); j.observed = null; j.pending = null; j.presentation = null; j.presentedAt = null;</span>
-<span class="fc" id="L132">            save(journal(owner,id),j);</span>
-<span class="fc" id="L133">            return finish(owner,id,j);</span>
+<span class="fc" id="L145">            j.accepted.put(step,j.observed); j.observed = null; j.pending = null; j.presentation = null; j.presentedAt = null;</span>
+<span class="fc" id="L146">            save(journal(owner,id),j);</span>
+<span class="fc" id="L147">            return finish(owner,id,j);</span>
         });
     }
 
     View cancel(String owner, UUID id) {
-<span class="fc" id="L138">        return operate(owner,g -&gt; {</span>
-<span class="fc" id="L139">            var j = read(owner,id);</span>
-<span class="pc bpc" id="L140" title="1 of 4 branches missed.">            if (j.cancelled || j.view(id).nextStep() == null) return finish(owner,id,j);</span>
-<span class="fc" id="L141">            checkGrant(j,g);</span>
-<span class="fc" id="L142">            j.cancelling = true; save(journal(owner,id),j);</span>
-<span class="pc bpc" id="L143" title="1 of 2 branches missed.">            if (j.remote == null) createRemote(j,g,id,journal(owner,id));</span>
-<span class="fc" id="L144">            g.provider().cancel(j.remote,j.createKey+&quot;-cancel&quot;);</span>
-<span class="fc" id="L145">            j.cancelled = true; j.cancelling = false; j.pending = null; j.presentation = null; j.observed = null;</span>
-<span class="fc" id="L146">            save(journal(owner,id),j); return finish(owner,id,j);</span>
+<span class="fc" id="L152">        return operate(owner,g -&gt; {</span>
+<span class="fc" id="L153">            var j = read(owner,id);</span>
+<span class="pc bpc" id="L154" title="1 of 4 branches missed.">            if (j.cancelled || j.view(id).nextStep() == null) return finish(owner,id,j);</span>
+<span class="fc" id="L155">            checkGrant(j,g);</span>
+<span class="fc" id="L156">            j.cancelling = true; save(journal(owner,id),j);</span>
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">            if (j.remote == null) createRemote(j,g,id,journal(owner,id));</span>
+<span class="fc" id="L158">            g.provider().cancel(j.remote,j.createKey+&quot;-cancel&quot;);</span>
+<span class="fc" id="L159">            j.cancelled = true; j.cancelling = false; j.pending = null; j.presentation = null; j.observed = null;</span>
+<span class="fc" id="L160">            save(journal(owner,id),j); return finish(owner,id,j);</span>
         });
     }
     private View finish(String owner, UUID id, Journal j) throws IOException {
-<span class="fc" id="L150">        View v = j.view(id);</span>
-<span class="fc bfc" id="L151" title="All 4 branches covered.">        if (j.cancelled || v.nextStep == null) Files.write(sessions.dir(owner,id).resolve(&quot;camera-closed&quot;),new byte[0]);</span>
-<span class="fc" id="L152">        return v;</span>
+<span class="fc" id="L164">        View v = j.view(id);</span>
+<span class="fc bfc" id="L165" title="All 4 branches covered.">        if (j.cancelled || v.nextStep == null) Files.write(sessions.dir(owner,id).resolve(&quot;camera-closed&quot;),new byte[0]);</span>
+<span class="fc" id="L166">        return v;</span>
     }
     private static CapturePlan.Step step(Journal j,String step,Presentation p) {
-<span class="pc bpc" id="L155" title="2 of 4 branches missed.">        if (p == null || p.presentationId == null) throw bad(&quot;Missing presentation identity&quot;);</span>
-<span class="fc bfc" id="L156" title="All 4 branches covered.">        return j.plan.steps().stream().filter(s -&gt; s.id().equals(step) &amp;&amp; s.externalPatternSha256().equals(p.pixelSha256()))</span>
-<span class="fc" id="L157">                .findFirst().orElseThrow(() -&gt; conflict(&quot;Unexpected pattern ID or pixel hash&quot;));</span>
+<span class="pc bpc" id="L169" title="2 of 4 branches missed.">        if (p == null || p.presentationId == null) throw bad(&quot;Missing presentation identity&quot;);</span>
+<span class="fc bfc" id="L170" title="All 4 branches covered.">        return j.plan.steps().stream().filter(s -&gt; s.id().equals(step) &amp;&amp; s.externalPatternSha256().equals(p.pixelSha256()))</span>
+<span class="fc" id="L171">                .findFirst().orElseThrow(() -&gt; conflict(&quot;Unexpected pattern ID or pixel hash&quot;));</span>
     }
     private static void checkGrant(Journal j, PhotometerCameras.Grant g) {
-<span class="pc bpc" id="L160" title="1 of 2 branches missed.">        if (!j.binding.equals(g.binding())) throw conflict(&quot;The original camera pairing has changed&quot;);</span>
-<span class="fc" id="L161">    }</span>
+<span class="pc bpc" id="L174" title="1 of 2 branches missed.">        if (!j.binding.equals(g.binding())) throw conflict(&quot;The original camera pairing has changed&quot;);</span>
+<span class="fc" id="L175">    }</span>
     private void createRemote(Journal j, PhotometerCameras.Grant g, UUID id, Path file) throws IOException {
-<span class="fc" id="L163">        j.remote = g.provider().createSession(j.plan,id.toString(),j.createKey).id(); save(file,j);</span>
-<span class="fc" id="L164">    }</span>
+<span class="fc" id="L177">        j.remote = g.provider().createSession(j.plan,id.toString(),j.createKey).id(); save(file,j);</span>
+<span class="fc" id="L178">    }</span>
 
-<span class="fc" id="L166">    private Path journal(String owner,UUID id) { return sessions.dir(owner,id).resolve(&quot;photometry-capture.json&quot;); }</span>
+<span class="fc" id="L180">    private Path journal(String owner,UUID id) { return sessions.dir(owner,id).resolve(&quot;photometry-capture.json&quot;); }</span>
     private Journal read(String owner,UUID id) throws IOException {
-<span class="fc" id="L168">        try { return sessions.json.readValue(Files.readAllBytes(journal(owner,id)),Journal.class); }</span>
-<span class="fc" id="L169">        catch (NoSuchFileException e) { throw missing(); }</span>
+<span class="fc" id="L182">        try { return sessions.json.readValue(Files.readAllBytes(journal(owner,id)),Journal.class); }</span>
+<span class="fc" id="L183">        catch (NoSuchFileException e) { throw missing(); }</span>
     }
     private void save(Path file, Journal j) throws IOException {
-<span class="fc" id="L172">        var tmp = Files.createTempFile(file.getParent(),&quot;.camera-&quot;,&quot;.tmp&quot;);</span>
+<span class="fc" id="L186">        var tmp = Files.createTempFile(file.getParent(),&quot;.camera-&quot;,&quot;.tmp&quot;);</span>
         try {
-<span class="fc" id="L174">            Files.write(tmp,sessions.json.writeValueAsBytes(j), StandardOpenOption.WRITE,StandardOpenOption.SYNC);</span>
-<span class="fc" id="L175">            Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);</span>
-<span class="fc" id="L176">        } finally { Files.deleteIfExists(tmp); }</span>
-<span class="fc" id="L177">    }</span>
+<span class="fc" id="L188">            Files.write(tmp,sessions.json.writeValueAsBytes(j), StandardOpenOption.WRITE,StandardOpenOption.SYNC);</span>
+<span class="fc" id="L189">            Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);</span>
+<span class="fc" id="L190">        } finally { Files.deleteIfExists(tmp); }</span>
+<span class="fc" id="L191">    }</span>
     @FunctionalInterface private interface CameraOperation { View run(PhotometerCameras.Grant g) throws IOException; }
     private View operate(String owner, CameraOperation op) {
-<span class="fc" id="L180">        var lock = sessions.lock(owner); lock.lock();</span>
+<span class="fc" id="L194">        var lock = sessions.lock(owner); lock.lock();</span>
         try {
-<span class="fc" id="L182">            return cameras.use(g -&gt; {</span>
-<span class="fc" id="L183">                try { return op.run(g); }</span>
-<span class="nc" id="L184">                catch (IOException e) { throw new org.springframework.web.server.ResponseStatusException(</span>
+<span class="fc" id="L196">            return cameras.use(g -&gt; {</span>
+<span class="fc" id="L197">                try { return op.run(g); }</span>
+<span class="nc" id="L198">                catch (IOException e) { throw new org.springframework.web.server.ResponseStatusException(</span>
                         org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR,&quot;Camera session storage unavailable&quot;); }
             });
-<span class="fc" id="L187">        } finally { lock.unlock(); }</span>
+<span class="fc" id="L201">        } finally { lock.unlock(); }</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.16.202610240946</span></div></body></html>

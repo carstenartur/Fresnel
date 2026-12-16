@@ -74,297 +74,311 @@ public class MeasurementSessions implements UploadCaptureSource&lt;MeasurementSe
 <span class="pc bpc" id="L74" title="1 of 3 branches missed.">        boolean ok = switch (plan.pluginId) {</span>
 <span class="fc" id="L75">            case &quot;background-oriented-schlieren&quot; -&gt; validBosSteps(plan.steps);</span>
             case &quot;display-photometric-stereo&quot; -&gt; {
-<span class="fc" id="L77">                var lights = new ArrayList&lt;&gt;(plan.steps);</span>
-<span class="fc" id="L78">                lights.remove(&quot;dark&quot;);</span>
-<span class="fc" id="L79">                lights.remove(&quot;flat&quot;);</span>
-<span class="fc" id="L80">                boolean valid = Set.of(4,8,12,16).contains(lights.size());</span>
-<span class="pc bpc" id="L81" title="1 of 4 branches missed.">                for (int i = 0; valid &amp;&amp; i &lt; lights.size(); i++)</span>
-<span class="fc" id="L82">                    valid = String.format(Locale.ROOT, &quot;light-%02d&quot;, i + 1).equals(lights.get(i));</span>
-<span class="fc" id="L83">                yield valid;</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">                if (&quot;ROBUST_SIX&quot;.equals(plan.parameters.path(&quot;method&quot;).asString(&quot;&quot;))) {</span>
+                    try {
+<span class="fc" id="L79">                        var geometry = json.treeToValue(plan.parameters.get(&quot;geometry&quot;),</span>
+                                org.fresnel.measurement.photometry.DisplayGeometry.class);
+<span class="fc" id="L81">                        var selected = org.fresnel.measurement.photometry.RobustLightBundle.plan(geometry)</span>
+<span class="fc" id="L82">                                .manifest().patterns().stream().map(p -&gt; p.id()).toList();</span>
+<span class="fc" id="L83">                        String evidence = plan.parameters.path(&quot;evidenceKind&quot;).asString(&quot;OPTICAL_UNVALIDATED&quot;);</span>
+<span class="pc bpc" id="L84" title="1 of 4 branches missed.">                        yield selected.equals(plan.steps) &amp;&amp; Set.of(&quot;SYNTHETIC&quot;,&quot;OPTICAL_UNVALIDATED&quot;).contains(evidence);</span>
+<span class="fc" id="L85">                    } catch (IllegalArgumentException | tools.jackson.core.JacksonException | NullPointerException e) {</span>
+<span class="fc" id="L86">                        throw bad(&quot;Invalid robust acquisition geometry&quot;);</span>
+                    }
+                }
+<span class="fc" id="L89">                var lights = new ArrayList&lt;&gt;(plan.steps);</span>
+<span class="fc" id="L90">                lights.remove(&quot;dark&quot;);</span>
+<span class="fc" id="L91">                lights.remove(&quot;flat&quot;);</span>
+<span class="fc" id="L92">                boolean valid = Set.of(4,8,12,16).contains(lights.size());</span>
+<span class="pc bpc" id="L93" title="1 of 4 branches missed.">                for (int i = 0; valid &amp;&amp; i &lt; lights.size(); i++)</span>
+<span class="fc" id="L94">                    valid = String.format(Locale.ROOT, &quot;light-%02d&quot;, i + 1).equals(lights.get(i));</span>
+<span class="fc" id="L95">                yield valid;</span>
             }
-<span class="nc" id="L85">            default -&gt; false;</span>
+<span class="nc" id="L97">            default -&gt; false;</span>
         };
-<span class="fc bfc" id="L87" title="All 2 branches covered.">        if (!ok) throw bad(&quot;Unsupported plugin or capture steps&quot;);</span>
-<span class="fc" id="L88">    }</span>
+<span class="fc bfc" id="L99" title="All 2 branches covered.">        if (!ok) throw bad(&quot;Unsupported plugin or capture steps&quot;);</span>
+<span class="fc" id="L100">    }</span>
 
     private static boolean validBosSteps(List&lt;String&gt; steps) {
-<span class="fc bfc" id="L91" title="All 4 branches covered.">        if (steps.equals(List.of(&quot;reference&quot;, &quot;disturbed&quot;)) || steps.equals(List.of(&quot;video&quot;))</span>
-<span class="pc bpc" id="L92" title="1 of 2 branches missed.">                || steps.equals(List.of(&quot;reference&quot;,&quot;video&quot;))) return true;</span>
-<span class="pc bpc" id="L93" title="1 of 4 branches missed.">        int start = !steps.isEmpty() &amp;&amp; &quot;reference&quot;.equals(steps.getFirst()) ? 1 : 0;</span>
-<span class="fc" id="L94">        int frames = steps.size() - start;</span>
-<span class="pc bpc" id="L95" title="1 of 4 branches missed.">        if (frames &lt; 2 || frames &gt; MAX_BOS_FRAMES) return false;</span>
-<span class="fc bfc" id="L96" title="All 2 branches covered.">        for (int i=0; i&lt;frames; i++) {</span>
-<span class="fc bfc" id="L97" title="All 2 branches covered.">            if (!String.format(Locale.ROOT, &quot;frame-%02d&quot;, i+1).equals(steps.get(start+i))) return false;</span>
+<span class="fc bfc" id="L103" title="All 4 branches covered.">        if (steps.equals(List.of(&quot;reference&quot;, &quot;disturbed&quot;)) || steps.equals(List.of(&quot;video&quot;))</span>
+<span class="pc bpc" id="L104" title="1 of 2 branches missed.">                || steps.equals(List.of(&quot;reference&quot;,&quot;video&quot;))) return true;</span>
+<span class="pc bpc" id="L105" title="1 of 4 branches missed.">        int start = !steps.isEmpty() &amp;&amp; &quot;reference&quot;.equals(steps.getFirst()) ? 1 : 0;</span>
+<span class="fc" id="L106">        int frames = steps.size() - start;</span>
+<span class="pc bpc" id="L107" title="1 of 4 branches missed.">        if (frames &lt; 2 || frames &gt; MAX_BOS_FRAMES) return false;</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">        for (int i=0; i&lt;frames; i++) {</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">            if (!String.format(Locale.ROOT, &quot;frame-%02d&quot;, i+1).equals(steps.get(start+i))) return false;</span>
         }
-<span class="fc" id="L99">        return true;</span>
+<span class="fc" id="L111">        return true;</span>
     }
 
     List&lt;View&gt; list(String owner) throws IOException {
-<span class="fc" id="L103">        Path parent = ownerDir(owner);</span>
-<span class="fc bfc" id="L104" title="All 2 branches covered.">        if (!Files.isDirectory(parent)) return List.of();</span>
-<span class="fc" id="L105">        var lock = lock(owner); lock.lock();</span>
-<span class="fc" id="L106">        try (var paths = Files.list(parent)) {</span>
-<span class="fc" id="L107">            var result = new ArrayList&lt;View&gt;();</span>
-<span class="fc bfc" id="L108" title="All 2 branches covered.">            for (Path p : paths.filter(p -&gt; p.getFileName().toString().matches(&quot;[a-f0-9-]{36}&quot;)).toList()) {</span>
-<span class="pc bpc" id="L109" title="1 of 2 branches missed.">                if (Files.isRegularFile(p.resolve(&quot;session.json&quot;))) result.add(load(p));</span>
-<span class="fc" id="L110">            }</span>
-<span class="fc" id="L111">            result.sort(Comparator.comparing(View::created).reversed());</span>
-<span class="fc" id="L112">            return result;</span>
-<span class="fc" id="L113">        } finally { lock.unlock(); }</span>
+<span class="fc" id="L115">        Path parent = ownerDir(owner);</span>
+<span class="fc bfc" id="L116" title="All 2 branches covered.">        if (!Files.isDirectory(parent)) return List.of();</span>
+<span class="fc" id="L117">        var lock = lock(owner); lock.lock();</span>
+<span class="fc" id="L118">        try (var paths = Files.list(parent)) {</span>
+<span class="fc" id="L119">            var result = new ArrayList&lt;View&gt;();</span>
+<span class="fc bfc" id="L120" title="All 2 branches covered.">            for (Path p : paths.filter(p -&gt; p.getFileName().toString().matches(&quot;[a-f0-9-]{36}&quot;)).toList()) {</span>
+<span class="pc bpc" id="L121" title="1 of 2 branches missed.">                if (Files.isRegularFile(p.resolve(&quot;session.json&quot;))) result.add(load(p));</span>
+<span class="fc" id="L122">            }</span>
+<span class="fc" id="L123">            result.sort(Comparator.comparing(View::created).reversed());</span>
+<span class="fc" id="L124">            return result;</span>
+<span class="fc" id="L125">        } finally { lock.unlock(); }</span>
     }
 
     View create(String owner, Plan plan) throws IOException {
-<span class="fc" id="L117">        return create(owner, UUID.randomUUID(), plan, &quot;manual-upload&quot;);</span>
+<span class="fc" id="L129">        return create(owner, UUID.randomUUID(), plan, &quot;manual-upload&quot;);</span>
     }
 
     View create(String owner, UUID id, Plan plan, String provider) throws IOException {
-<span class="fc" id="L121">        validate(plan);</span>
-<span class="fc" id="L122">        var lock = lock(owner); lock.lock();</span>
+<span class="fc" id="L133">        validate(plan);</span>
+<span class="fc" id="L134">        var lock = lock(owner); lock.lock();</span>
         try {
-<span class="pc bpc" id="L124" title="1 of 2 branches missed.">            if (Files.isRegularFile(dir(owner,id).resolve(&quot;session.json&quot;))) {</span>
-<span class="nc" id="L125">                var previous = get(owner,id);</span>
-<span class="nc bnc" id="L126" title="All 4 branches missed.">                if (previous.plan().equals(plan) &amp;&amp; previous.captureProvider().equals(provider)) return previous;</span>
-<span class="nc" id="L127">                throw conflict(&quot;Session already exists with different capture settings&quot;);</span>
+<span class="fc bfc" id="L136" title="All 2 branches covered.">            if (Files.isRegularFile(dir(owner,id).resolve(&quot;session.json&quot;))) {</span>
+<span class="fc" id="L137">                var previous = get(owner,id);</span>
+<span class="pc bpc" id="L138" title="2 of 4 branches missed.">                if (previous.plan().equals(plan) &amp;&amp; previous.captureProvider().equals(provider)) return previous;</span>
+<span class="nc" id="L139">                throw conflict(&quot;Session already exists with different capture settings&quot;);</span>
             }
-<span class="pc bpc" id="L129" title="1 of 2 branches missed.">            if (list(owner).size() &gt;= MAX_SESSIONS) throw new ResponseStatusException(HttpStatus.CONFLICT, &quot;Delete an older measurement before creating another&quot;);</span>
-<span class="fc" id="L130">            var view = new View(id, Instant.now(), plan.pluginId, plan.parameters, List.copyOf(plan.steps), Map.of(), &quot;READY_TO_CAPTURE&quot;, provider);</span>
-<span class="fc" id="L131">            Path directory = dir(owner, view.id);</span>
-<span class="fc" id="L132">            Files.createDirectories(directory);</span>
-<span class="fc" id="L133">            try { save(directory, view); }</span>
-<span class="pc" id="L134">            catch (IOException | RuntimeException error) { remove(directory); throw error; }</span>
-<span class="fc" id="L135">            return view;</span>
-<span class="fc" id="L136">        } finally { lock.unlock(); }</span>
+<span class="pc bpc" id="L141" title="1 of 2 branches missed.">            if (list(owner).size() &gt;= MAX_SESSIONS) throw new ResponseStatusException(HttpStatus.CONFLICT, &quot;Delete an older measurement before creating another&quot;);</span>
+<span class="fc" id="L142">            var view = new View(id, Instant.now(), plan.pluginId, plan.parameters, List.copyOf(plan.steps), Map.of(), &quot;READY_TO_CAPTURE&quot;, provider);</span>
+<span class="fc" id="L143">            Path directory = dir(owner, view.id);</span>
+<span class="fc" id="L144">            Files.createDirectories(directory);</span>
+<span class="fc" id="L145">            try { save(directory, view); }</span>
+<span class="pc" id="L146">            catch (IOException | RuntimeException error) { remove(directory); throw error; }</span>
+<span class="fc" id="L147">            return view;</span>
+<span class="fc" id="L148">        } finally { lock.unlock(); }</span>
     }
 
-<span class="fc" id="L139">    record Derivation(Plan plan, Map&lt;String,String&gt; sourceHashes) {}</span>
+<span class="fc" id="L151">    record Derivation(Plan plan, Map&lt;String,String&gt; sourceHashes) {}</span>
 
     View derive(String owner, UUID id, UUID sourceId, Derivation request) throws IOException {
-<span class="pc bpc" id="L142" title="3 of 6 branches missed.">        if (id.equals(sourceId) || request == null || request.sourceHashes() == null)</span>
-<span class="nc" id="L143">            throw bad(&quot;Choose a distinct destination and the verified source files&quot;);</span>
-<span class="fc" id="L144">        Plan plan = request.plan();</span>
-<span class="fc" id="L145">        validate(plan);</span>
-<span class="fc" id="L146">        var guard = lock(owner);</span>
-<span class="fc" id="L147">        guard.lock();</span>
+<span class="pc bpc" id="L154" title="3 of 6 branches missed.">        if (id.equals(sourceId) || request == null || request.sourceHashes() == null)</span>
+<span class="nc" id="L155">            throw bad(&quot;Choose a distinct destination and the verified source files&quot;);</span>
+<span class="fc" id="L156">        Plan plan = request.plan();</span>
+<span class="fc" id="L157">        validate(plan);</span>
+<span class="fc" id="L158">        var guard = lock(owner);</span>
+<span class="fc" id="L159">        guard.lock();</span>
         try {
-<span class="fc" id="L149">            View source = get(owner, sourceId);</span>
-<span class="pc bpc" id="L150" title="2 of 4 branches missed.">            if (!PhotometryCapture.PLUGIN.equals(plan.pluginId()) || !source.pluginId().equals(plan.pluginId())</span>
-<span class="pc bpc" id="L151" title="1 of 4 branches missed.">                    || !plan.steps().equals(source.steps()) || !sameGeometry(plan.parameters(), source.parameters())</span>
-<span class="pc bpc" id="L152" title="1 of 2 branches missed.">                    || !request.sourceHashes().keySet().equals(Set.copyOf(source.steps())))</span>
-<span class="fc" id="L153">                throw conflict(&quot;Capture geometry or step mapping has changed&quot;);</span>
-<span class="fc" id="L154">            var assets = new TreeMap&lt;String,Asset&gt;();</span>
-<span class="fc bfc" id="L155" title="All 2 branches covered.">            for (String step : source.steps()) {</span>
-<span class="fc" id="L156">                Asset asset = source.assets().get(step);</span>
-<span class="pc bpc" id="L157" title="1 of 4 branches missed.">                if (asset == null || !asset.sha256().equals(request.sourceHashes().get(step)))</span>
-<span class="fc" id="L158">                    throw conflict(&quot;Source checksum differs from the acquisition&quot;);</span>
-<span class="fc" id="L159">                assets.put(step, asset);</span>
-<span class="fc" id="L160">            }</span>
-<span class="fc" id="L161">            Path target = dir(owner, id);</span>
-<span class="fc bfc" id="L162" title="All 2 branches covered.">            if (Files.exists(target)) {</span>
-<span class="fc" id="L163">                var previous = get(owner, id);</span>
-<span class="fc" id="L164">                Path origin = target.resolve(&quot;derived-from&quot;);</span>
-<span class="pc bpc" id="L165" title="2 of 4 branches missed.">                if (previous.plan().equals(plan) &amp;&amp; Files.isRegularFile(origin)</span>
-<span class="pc bpc" id="L166" title="1 of 2 branches missed.">                        &amp;&amp; sourceId.toString().equals(Files.readString(origin))) return previous;</span>
-<span class="nc" id="L167">                throw conflict(&quot;Destination already belongs to another experiment&quot;);</span>
+<span class="fc" id="L161">            View source = get(owner, sourceId);</span>
+<span class="pc bpc" id="L162" title="2 of 4 branches missed.">            if (!PhotometryCapture.PLUGIN.equals(plan.pluginId()) || !source.pluginId().equals(plan.pluginId())</span>
+<span class="pc bpc" id="L163" title="1 of 4 branches missed.">                    || !plan.steps().equals(source.steps()) || !sameGeometry(plan.parameters(), source.parameters())</span>
+<span class="pc bpc" id="L164" title="1 of 2 branches missed.">                    || !request.sourceHashes().keySet().equals(Set.copyOf(source.steps())))</span>
+<span class="fc" id="L165">                throw conflict(&quot;Capture geometry or step mapping has changed&quot;);</span>
+<span class="fc" id="L166">            var assets = new TreeMap&lt;String,Asset&gt;();</span>
+<span class="fc bfc" id="L167" title="All 2 branches covered.">            for (String step : source.steps()) {</span>
+<span class="fc" id="L168">                Asset asset = source.assets().get(step);</span>
+<span class="pc bpc" id="L169" title="1 of 4 branches missed.">                if (asset == null || !asset.sha256().equals(request.sourceHashes().get(step)))</span>
+<span class="fc" id="L170">                    throw conflict(&quot;Source checksum differs from the acquisition&quot;);</span>
+<span class="fc" id="L171">                assets.put(step, asset);</span>
+<span class="fc" id="L172">            }</span>
+<span class="fc" id="L173">            Path target = dir(owner, id);</span>
+<span class="fc bfc" id="L174" title="All 2 branches covered.">            if (Files.exists(target)) {</span>
+<span class="fc" id="L175">                var previous = get(owner, id);</span>
+<span class="fc" id="L176">                Path origin = target.resolve(&quot;derived-from&quot;);</span>
+<span class="pc bpc" id="L177" title="2 of 4 branches missed.">                if (previous.plan().equals(plan) &amp;&amp; Files.isRegularFile(origin)</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">                        &amp;&amp; sourceId.toString().equals(Files.readString(origin))) return previous;</span>
+<span class="nc" id="L179">                throw conflict(&quot;Destination already belongs to another experiment&quot;);</span>
             }
-<span class="pc bpc" id="L169" title="1 of 2 branches missed.">            if (list(owner).size() &gt;= MAX_SESSIONS) throw conflict(&quot;Delete an older measurement before creating another&quot;);</span>
-<span class="fc" id="L170">            var evidence = CaptureEvidence.read(dir(owner, sourceId), json);</span>
-<span class="pc bpc" id="L171" title="1 of 2 branches missed.">            if (evidence != null) evidence.verify(plan, assets);</span>
-<span class="fc" id="L172">            Path stage = ownerDir(owner).resolve(&quot;.deriving-&quot; + id);</span>
-<span class="fc" id="L173">            remove(stage);</span>
-<span class="fc" id="L174">            Files.createDirectory(stage);</span>
+<span class="pc bpc" id="L181" title="1 of 2 branches missed.">            if (list(owner).size() &gt;= MAX_SESSIONS) throw conflict(&quot;Delete an older measurement before creating another&quot;);</span>
+<span class="fc" id="L182">            var evidence = CaptureEvidence.read(dir(owner, sourceId), json);</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">            if (evidence != null) evidence.verify(plan, assets);</span>
+<span class="fc" id="L184">            Path stage = ownerDir(owner).resolve(&quot;.deriving-&quot; + id);</span>
+<span class="fc" id="L185">            remove(stage);</span>
+<span class="fc" id="L186">            Files.createDirectory(stage);</span>
             try {
-<span class="fc bfc" id="L176" title="All 2 branches covered.">                for (Asset asset : new HashSet&lt;&gt;(assets.values())) {</span>
-<span class="fc" id="L177">                    var checksum = digest();</span>
-<span class="fc" id="L178">                    try (var in = Files.newInputStream(dir(owner, sourceId).resolve(asset.sha256()));</span>
-<span class="fc" id="L179">                         var out = new DigestOutputStream(Files.newOutputStream(stage.resolve(asset.sha256())), checksum)) {</span>
-<span class="pc bpc" id="L180" title="1 of 2 branches missed.">                        if (copy(in, out, asset.byteLength()) != asset.byteLength()</span>
-<span class="pc bpc" id="L181" title="1 of 2 branches missed.">                                || !asset.sha256().equals(HexFormat.of().formatHex(checksum.digest())))</span>
-<span class="nc" id="L182">                            throw conflict(&quot;Stored acquisition failed checksum verification&quot;);</span>
+<span class="fc bfc" id="L188" title="All 2 branches covered.">                for (Asset asset : new HashSet&lt;&gt;(assets.values())) {</span>
+<span class="fc" id="L189">                    var checksum = digest();</span>
+<span class="fc" id="L190">                    try (var in = Files.newInputStream(dir(owner, sourceId).resolve(asset.sha256()));</span>
+<span class="fc" id="L191">                         var out = new DigestOutputStream(Files.newOutputStream(stage.resolve(asset.sha256())), checksum)) {</span>
+<span class="pc bpc" id="L192" title="1 of 2 branches missed.">                        if (copy(in, out, asset.byteLength()) != asset.byteLength()</span>
+<span class="pc bpc" id="L193" title="1 of 2 branches missed.">                                || !asset.sha256().equals(HexFormat.of().formatHex(checksum.digest())))</span>
+<span class="nc" id="L194">                            throw conflict(&quot;Stored acquisition failed checksum verification&quot;);</span>
                     }
-<span class="fc" id="L184">                }</span>
-<span class="pc bpc" id="L185" title="1 of 2 branches missed.">                if (evidence != null) Files.write(stage.resolve(CaptureEvidence.FILE), json.writeValueAsBytes(evidence));</span>
-<span class="fc" id="L186">                Files.writeString(stage.resolve(&quot;derived-from&quot;), sourceId.toString());</span>
-<span class="fc" id="L187">                var view = new View(id, Instant.now(), plan.pluginId(), plan.parameters(), source.steps(),</span>
+<span class="fc" id="L196">                }</span>
+<span class="fc bfc" id="L197" title="All 2 branches covered.">                if (evidence != null) Files.write(stage.resolve(CaptureEvidence.FILE), json.writeValueAsBytes(evidence));</span>
+<span class="fc" id="L198">                Files.writeString(stage.resolve(&quot;derived-from&quot;), sourceId.toString());</span>
+<span class="fc" id="L199">                var view = new View(id, Instant.now(), plan.pluginId(), plan.parameters(), source.steps(),</span>
                         assets, &quot;READY_TO_ANALYZE&quot;, &quot;manual-upload&quot;);
-<span class="fc" id="L189">                save(stage, view);</span>
-<span class="fc" id="L190">                Files.move(stage, target, ATOMIC_MOVE);</span>
-<span class="fc" id="L191">                return view;</span>
-<span class="fc" id="L192">            } finally { remove(stage); }</span>
-<span class="fc" id="L193">        } finally { guard.unlock(); }</span>
+<span class="fc" id="L201">                save(stage, view);</span>
+<span class="fc" id="L202">                Files.move(stage, target, ATOMIC_MOVE);</span>
+<span class="fc" id="L203">                return view;</span>
+<span class="fc" id="L204">            } finally { remove(stage); }</span>
+<span class="fc" id="L205">        } finally { guard.unlock(); }</span>
     }
 
     private boolean sameGeometry(JsonNode first, JsonNode second) {
         try {
-<span class="fc" id="L198">            var type = org.fresnel.measurement.photometry.DisplayGeometry.class;</span>
-<span class="fc bfc" id="L199" title="All 2 branches covered.">            return json.treeToValue(first.has(&quot;geometry&quot;) ? first.get(&quot;geometry&quot;) : first, type)</span>
-<span class="pc bpc" id="L200" title="1 of 2 branches missed.">                    .equals(json.treeToValue(second.has(&quot;geometry&quot;) ? second.get(&quot;geometry&quot;) : second, type));</span>
-<span class="nc" id="L201">        } catch (IllegalArgumentException | tools.jackson.core.JacksonException e) { throw bad(&quot;Invalid acquisition geometry&quot;); }</span>
+<span class="fc" id="L210">            var type = org.fresnel.measurement.photometry.DisplayGeometry.class;</span>
+<span class="fc bfc" id="L211" title="All 2 branches covered.">            return json.treeToValue(first.has(&quot;geometry&quot;) ? first.get(&quot;geometry&quot;) : first, type)</span>
+<span class="fc bfc" id="L212" title="All 2 branches covered.">                    .equals(json.treeToValue(second.has(&quot;geometry&quot;) ? second.get(&quot;geometry&quot;) : second, type));</span>
+<span class="nc" id="L213">        } catch (IllegalArgumentException | tools.jackson.core.JacksonException e) { throw bad(&quot;Invalid acquisition geometry&quot;); }</span>
     }
 
-<span class="fc" id="L204">    View get(String owner, UUID id) throws IOException { return load(dir(owner, id)); }</span>
+<span class="fc" id="L216">    View get(String owner, UUID id) throws IOException { return load(dir(owner, id)); }</span>
     private View load(Path directory) throws IOException {
-<span class="fc" id="L206">        try { return json.readValue(Files.readAllBytes(directory.resolve(&quot;session.json&quot;)), View.class); }</span>
-<span class="fc" id="L207">        catch (NoSuchFileException e) { throw missing(); }</span>
+<span class="fc" id="L218">        try { return json.readValue(Files.readAllBytes(directory.resolve(&quot;session.json&quot;)), View.class); }</span>
+<span class="fc" id="L219">        catch (NoSuchFileException e) { throw missing(); }</span>
     }
 
     Source source(String owner, UUID id, String step) throws IOException {
-<span class="fc" id="L211">        var asset = get(owner, id).assets.get(step);</span>
-<span class="pc bpc" id="L212" title="1 of 2 branches missed.">        if (asset == null) throw missing();</span>
-<span class="fc" id="L213">        return new Source(asset, dir(owner, id).resolve(asset.sha256));</span>
+<span class="fc" id="L223">        var asset = get(owner, id).assets.get(step);</span>
+<span class="pc bpc" id="L224" title="1 of 2 branches missed.">        if (asset == null) throw missing();</span>
+<span class="fc" id="L225">        return new Source(asset, dir(owner, id).resolve(asset.sha256));</span>
     }
 
     @Override public View put(String owner, UUID id, String step, String type, String expected, InputStream input) throws IOException {
-<span class="fc" id="L217">        return put(owner, id, step, type, expected, input, &quot;manual-upload&quot;);</span>
+<span class="fc" id="L229">        return put(owner, id, step, type, expected, input, &quot;manual-upload&quot;);</span>
     }
 
     View put(String owner, UUID id, String step, String type, String expected, InputStream input, String provider) throws IOException {
-<span class="fc" id="L221">        var lock = lock(owner); lock.lock();</span>
+<span class="fc" id="L233">        var lock = lock(owner); lock.lock();</span>
         try {
-<span class="fc" id="L223">            View v = get(owner, id);</span>
-<span class="fc" id="L224">            boolean result = &quot;result&quot;.equals(step);</span>
-<span class="fc bfc" id="L225" title="All 6 branches covered.">            if (result &amp;&amp; v.analysisAttempt() != null &amp;&amp; !&quot;saved-analysis&quot;.equals(provider))</span>
-<span class="fc" id="L226">                throw conflict(&quot;Save the result through the current analysis attempt&quot;);</span>
-<span class="fc bfc" id="L227" title="All 4 branches covered.">            if (!result &amp;&amp; !v.captureProvider.equals(provider)) throw conflict(&quot;Source belongs to another capture provider&quot;);</span>
-<span class="fc bfc" id="L228" title="All 4 branches covered.">            if (!v.steps.contains(step) &amp;&amp; !result) throw bad(&quot;Unknown capture step&quot;);</span>
-<span class="pc bpc" id="L229" title="1 of 4 branches missed.">            if (result &amp;&amp; !v.assets.keySet().containsAll(v.steps)) throw conflict(&quot;Upload every source before saving a result&quot;);</span>
-<span class="pc bpc" id="L230" title="2 of 4 branches missed.">            if (expected == null || !expected.matches(&quot;[0-9a-f]{64}&quot;)) throw bad(&quot;A lowercase SHA-256 is required&quot;);</span>
-<span class="fc" id="L231">            boolean video = &quot;video&quot;.equals(step);</span>
-<span class="pc bpc" id="L232" title="3 of 10 branches missed.">            if (result ? !&quot;application/json&quot;.equals(type) : video ? !&quot;video/mp4&quot;.equals(type) : !Set.of(&quot;image/png&quot;, &quot;image/jpeg&quot;).contains(type))</span>
-<span class="nc" id="L233">                throw bad(&quot;Unsupported media type&quot;);</span>
-<span class="fc" id="L234">            Path directory = dir(owner, id), stage = Files.createTempFile(directory, &quot;.upload-&quot;, &quot;.part&quot;);</span>
+<span class="fc" id="L235">            View v = get(owner, id);</span>
+<span class="fc" id="L236">            boolean result = &quot;result&quot;.equals(step);</span>
+<span class="fc bfc" id="L237" title="All 6 branches covered.">            if (result &amp;&amp; v.analysisAttempt() != null &amp;&amp; !&quot;saved-analysis&quot;.equals(provider))</span>
+<span class="fc" id="L238">                throw conflict(&quot;Save the result through the current analysis attempt&quot;);</span>
+<span class="fc bfc" id="L239" title="All 4 branches covered.">            if (!result &amp;&amp; !v.captureProvider.equals(provider)) throw conflict(&quot;Source belongs to another capture provider&quot;);</span>
+<span class="fc bfc" id="L240" title="All 4 branches covered.">            if (!v.steps.contains(step) &amp;&amp; !result) throw bad(&quot;Unknown capture step&quot;);</span>
+<span class="pc bpc" id="L241" title="1 of 4 branches missed.">            if (result &amp;&amp; !v.assets.keySet().containsAll(v.steps)) throw conflict(&quot;Upload every source before saving a result&quot;);</span>
+<span class="pc bpc" id="L242" title="2 of 4 branches missed.">            if (expected == null || !expected.matches(&quot;[0-9a-f]{64}&quot;)) throw bad(&quot;A lowercase SHA-256 is required&quot;);</span>
+<span class="fc" id="L243">            boolean video = &quot;video&quot;.equals(step);</span>
+<span class="pc bpc" id="L244" title="3 of 10 branches missed.">            if (result ? !&quot;application/json&quot;.equals(type) : video ? !&quot;video/mp4&quot;.equals(type) : !Set.of(&quot;image/png&quot;, &quot;image/jpeg&quot;).contains(type))</span>
+<span class="nc" id="L245">                throw bad(&quot;Unsupported media type&quot;);</span>
+<span class="fc" id="L246">            Path directory = dir(owner, id), stage = Files.createTempFile(directory, &quot;.upload-&quot;, &quot;.part&quot;);</span>
             try {
-<span class="fc" id="L236">                var digest = digest();</span>
+<span class="fc" id="L248">                var digest = digest();</span>
                 long size;
-<span class="fc" id="L238">                try (var out = new DigestOutputStream(Files.newOutputStream(stage), digest)) {</span>
-<span class="fc bfc" id="L239" title="All 4 branches covered.">                    size = copy(input, out, result ? RESULT_BYTES : video ? VIDEO_BYTES : IMAGE_BYTES);</span>
+<span class="fc" id="L250">                try (var out = new DigestOutputStream(Files.newOutputStream(stage), digest)) {</span>
+<span class="fc bfc" id="L251" title="All 4 branches covered.">                    size = copy(input, out, result ? RESULT_BYTES : video ? VIDEO_BYTES : IMAGE_BYTES);</span>
                 }
-<span class="fc bfc" id="L241" title="All 2 branches covered.">                if (!expected.equals(HexFormat.of().formatHex(digest.digest()))) throw bad(&quot;Checksum mismatch&quot;);</span>
-<span class="fc" id="L242">                var existing = v.assets.get(step);</span>
-<span class="fc bfc" id="L243" title="All 2 branches covered.">                if (existing != null) {</span>
-<span class="pc bpc" id="L244" title="1 of 4 branches missed.">                    if (existing.sha256.equals(expected) &amp;&amp; existing.mediaType.equals(type)) return v;</span>
-<span class="fc" id="L245">                    throw conflict(&quot;The step already has a different asset&quot;);</span>
+<span class="fc bfc" id="L253" title="All 2 branches covered.">                if (!expected.equals(HexFormat.of().formatHex(digest.digest()))) throw bad(&quot;Checksum mismatch&quot;);</span>
+<span class="fc" id="L254">                var existing = v.assets.get(step);</span>
+<span class="fc bfc" id="L255" title="All 2 branches covered.">                if (existing != null) {</span>
+<span class="pc bpc" id="L256" title="1 of 4 branches missed.">                    if (existing.sha256.equals(expected) &amp;&amp; existing.mediaType.equals(type)) return v;</span>
+<span class="fc" id="L257">                    throw conflict(&quot;The step already has a different asset&quot;);</span>
                 }
-<span class="pc bpc" id="L247" title="1 of 2 branches missed.">                if (v.assets.values().stream().mapToLong(Asset::byteLength).sum() + size &gt; SESSION_BYTES)</span>
-<span class="nc" id="L248">                    throw bad(&quot;Experiment exceeds its byte limit&quot;);</span>
+<span class="pc bpc" id="L259" title="1 of 2 branches missed.">                if (v.assets.values().stream().mapToLong(Asset::byteLength).sum() + size &gt; SESSION_BYTES)</span>
+<span class="nc" id="L260">                    throw bad(&quot;Experiment exceeds its byte limit&quot;);</span>
                 Asset asset;
-<span class="fc bfc" id="L250" title="All 2 branches covered.">                if (result) {</span>
-<span class="fc" id="L251">                    var data = json.readTree(Files.readAllBytes(stage));</span>
-<span class="pc bpc" id="L252" title="2 of 4 branches missed.">                    if (data == null || !data.isObject()) throw bad(&quot;Expected a result JSON object&quot;);</span>
-<span class="fc" id="L253">                    asset = new Asset(expected, size, type, 0, 0);</span>
-<span class="fc" id="L254">                } else {</span>
-<span class="fc bfc" id="L255" title="All 2 branches covered.">                    asset = video ? BoundedMp4.inspect(stage, expected, size) : inspectImage(stage, expected, size, type);</span>
-<span class="pc bpc" id="L256" title="3 of 6 branches missed.">                    if (v.assets.values().stream().anyMatch(a -&gt; (a.width != asset.width || a.height != asset.height) &amp;&amp;</span>
-<span class="pc bnc" id="L257" title="All 6 branches missed.">                            !(v.steps.contains(&quot;video&quot;) &amp;&amp; a.width == asset.height &amp;&amp; a.height == asset.width)))</span>
-<span class="nc" id="L258">                        throw bad(&quot;Capture dimensions differ&quot;);</span>
+<span class="fc bfc" id="L262" title="All 2 branches covered.">                if (result) {</span>
+<span class="fc" id="L263">                    var data = json.readTree(Files.readAllBytes(stage));</span>
+<span class="pc bpc" id="L264" title="2 of 4 branches missed.">                    if (data == null || !data.isObject()) throw bad(&quot;Expected a result JSON object&quot;);</span>
+<span class="fc bfc" id="L265" title="All 2 branches covered.">                    if (&quot;ROBUST_SIX&quot;.equals(v.parameters().path(&quot;method&quot;).asString(&quot;&quot;)))</span>
+<span class="fc" id="L266">                        RobustResultEvidence.verify(data,v,json);</span>
+<span class="fc" id="L267">                    asset = new Asset(expected, size, type, 0, 0);</span>
+<span class="fc" id="L268">                } else {</span>
+<span class="fc bfc" id="L269" title="All 2 branches covered.">                    asset = video ? BoundedMp4.inspect(stage, expected, size) : inspectImage(stage, expected, size, type);</span>
+<span class="pc bpc" id="L270" title="3 of 6 branches missed.">                    if (v.assets.values().stream().anyMatch(a -&gt; (a.width != asset.width || a.height != asset.height) &amp;&amp;</span>
+<span class="pc bnc" id="L271" title="All 6 branches missed.">                            !(v.steps.contains(&quot;video&quot;) &amp;&amp; a.width == asset.height &amp;&amp; a.height == asset.width)))</span>
+<span class="nc" id="L272">                        throw bad(&quot;Capture dimensions differ&quot;);</span>
                 }
-<span class="fc" id="L260">                var assets = new TreeMap&lt;&gt;(v.assets);</span>
-<span class="fc" id="L261">                assets.put(step, asset);</span>
-<span class="fc bfc" id="L262" title="All 4 branches covered.">                String state = result ? &quot;COMPLETED&quot; : assets.keySet().containsAll(v.steps) ? &quot;READY_TO_ANALYZE&quot; : &quot;CAPTURING&quot;;</span>
-<span class="fc" id="L263">                var next = new View(v.id, v.created, v.pluginId, v.parameters, v.steps, assets, state, v.captureProvider, v.analysisAttempt);</span>
-<span class="fc" id="L264">                Files.move(stage, directory.resolve(expected), ATOMIC_MOVE, REPLACE_EXISTING);</span>
-<span class="fc" id="L265">                save(directory, next);</span>
-<span class="fc" id="L266">                return next;</span>
-<span class="nc" id="L267">            } catch (tools.jackson.core.JacksonException e) { throw bad(&quot;Invalid result JSON&quot;); }</span>
-<span class="fc" id="L268">            finally { Files.deleteIfExists(stage); }</span>
-<span class="fc" id="L269">        } finally { lock.unlock(); }</span>
+<span class="fc" id="L274">                var assets = new TreeMap&lt;&gt;(v.assets);</span>
+<span class="fc" id="L275">                assets.put(step, asset);</span>
+<span class="fc bfc" id="L276" title="All 4 branches covered.">                String state = result ? &quot;COMPLETED&quot; : assets.keySet().containsAll(v.steps) ? &quot;READY_TO_ANALYZE&quot; : &quot;CAPTURING&quot;;</span>
+<span class="fc" id="L277">                var next = new View(v.id, v.created, v.pluginId, v.parameters, v.steps, assets, state, v.captureProvider, v.analysisAttempt);</span>
+<span class="fc" id="L278">                Files.move(stage, directory.resolve(expected), ATOMIC_MOVE, REPLACE_EXISTING);</span>
+<span class="fc" id="L279">                save(directory, next);</span>
+<span class="fc" id="L280">                return next;</span>
+<span class="nc" id="L281">            } catch (tools.jackson.core.JacksonException e) { throw bad(&quot;Invalid result JSON&quot;); }</span>
+<span class="fc" id="L282">            finally { Files.deleteIfExists(stage); }</span>
+<span class="fc" id="L283">        } finally { lock.unlock(); }</span>
     }
 
     View startAnalysis(String owner, UUID id, UUID attempt, UUID previous) throws IOException {
-<span class="fc" id="L273">        var guard = lock(owner); guard.lock();</span>
+<span class="fc" id="L287">        var guard = lock(owner); guard.lock();</span>
         try {
-<span class="fc" id="L275">            var view = get(owner,id);</span>
-<span class="fc bfc" id="L276" title="All 2 branches covered.">            if (attempt.equals(view.analysisAttempt())) return view;</span>
-<span class="fc bfc" id="L277" title="All 4 branches covered.">            if (!Objects.equals(view.analysisAttempt(), previous) || !view.assets().keySet().containsAll(view.steps())</span>
-<span class="pc bpc" id="L278" title="1 of 2 branches missed.">                    || view.assets().containsKey(&quot;result&quot;)) throw conflict(&quot;Saved analysis or source set has changed&quot;);</span>
-<span class="fc" id="L279">            var started = view.attempt(&quot;ANALYZING&quot;,attempt);</span>
-<span class="fc" id="L280">            save(dir(owner,id),started);</span>
-<span class="fc" id="L281">            return started;</span>
-<span class="fc" id="L282">        } finally { guard.unlock(); }</span>
+<span class="fc" id="L289">            var view = get(owner,id);</span>
+<span class="fc bfc" id="L290" title="All 2 branches covered.">            if (attempt.equals(view.analysisAttempt())) return view;</span>
+<span class="fc bfc" id="L291" title="All 4 branches covered.">            if (!Objects.equals(view.analysisAttempt(), previous) || !view.assets().keySet().containsAll(view.steps())</span>
+<span class="pc bpc" id="L292" title="1 of 2 branches missed.">                    || view.assets().containsKey(&quot;result&quot;)) throw conflict(&quot;Saved analysis or source set has changed&quot;);</span>
+<span class="fc" id="L293">            var started = view.attempt(&quot;ANALYZING&quot;,attempt);</span>
+<span class="fc" id="L294">            save(dir(owner,id),started);</span>
+<span class="fc" id="L295">            return started;</span>
+<span class="fc" id="L296">        } finally { guard.unlock(); }</span>
     }
 
     View stopAnalysis(String owner, UUID id, UUID attempt, boolean failed) throws IOException {
-<span class="fc" id="L286">        var guard = lock(owner); guard.lock();</span>
+<span class="fc" id="L300">        var guard = lock(owner); guard.lock();</span>
         try {
-<span class="fc" id="L288">            var view = get(owner,id);</span>
-<span class="pc bpc" id="L289" title="1 of 2 branches missed.">            if (!attempt.equals(view.analysisAttempt())) throw conflict(&quot;Another analysis is current&quot;);</span>
-<span class="pc bpc" id="L290" title="1 of 2 branches missed.">            if (!&quot;ANALYZING&quot;.equals(view.state())) return view;</span>
-<span class="pc bpc" id="L291" title="1 of 2 branches missed.">            var stopped = view.attempt(failed ? &quot;FAILED&quot; : &quot;CANCELLED&quot;,attempt);</span>
-<span class="fc" id="L292">            save(dir(owner,id),stopped);</span>
-<span class="fc" id="L293">            return stopped;</span>
-<span class="fc" id="L294">        } finally { guard.unlock(); }</span>
+<span class="fc" id="L302">            var view = get(owner,id);</span>
+<span class="pc bpc" id="L303" title="1 of 2 branches missed.">            if (!attempt.equals(view.analysisAttempt())) throw conflict(&quot;Another analysis is current&quot;);</span>
+<span class="fc bfc" id="L304" title="All 2 branches covered.">            if (!&quot;ANALYZING&quot;.equals(view.state())) return view;</span>
+<span class="fc bfc" id="L305" title="All 2 branches covered.">            var stopped = view.attempt(failed ? &quot;FAILED&quot; : &quot;CANCELLED&quot;,attempt);</span>
+<span class="fc" id="L306">            save(dir(owner,id),stopped);</span>
+<span class="fc" id="L307">            return stopped;</span>
+<span class="fc" id="L308">        } finally { guard.unlock(); }</span>
     }
 
     View analysisResult(String owner, UUID id, UUID attempt, String type, String sha, InputStream data) throws IOException {
-<span class="fc" id="L298">        var guard = lock(owner); guard.lock();</span>
+<span class="fc" id="L312">        var guard = lock(owner); guard.lock();</span>
         try {
-<span class="fc" id="L300">            var view = get(owner,id);</span>
-<span class="pc bpc" id="L301" title="1 of 4 branches missed.">            if (!attempt.equals(view.analysisAttempt()) || !Set.of(&quot;ANALYZING&quot;,&quot;COMPLETED&quot;).contains(view.state()))</span>
-<span class="fc" id="L302">                throw conflict(&quot;This analysis is no longer current&quot;);</span>
-<span class="fc" id="L303">            return put(owner,id,&quot;result&quot;,type,sha,data,&quot;saved-analysis&quot;);</span>
-<span class="fc" id="L304">        } finally { guard.unlock(); }</span>
+<span class="fc" id="L314">            var view = get(owner,id);</span>
+<span class="pc bpc" id="L315" title="1 of 4 branches missed.">            if (!attempt.equals(view.analysisAttempt()) || !Set.of(&quot;ANALYZING&quot;,&quot;COMPLETED&quot;).contains(view.state()))</span>
+<span class="fc" id="L316">                throw conflict(&quot;This analysis is no longer current&quot;);</span>
+<span class="fc" id="L317">            return put(owner,id,&quot;result&quot;,type,sha,data,&quot;saved-analysis&quot;);</span>
+<span class="fc" id="L318">        } finally { guard.unlock(); }</span>
     }
 
     private static Asset inspectImage(Path path, String sha, long size, String type) throws IOException {
-<span class="fc" id="L308">        try (var input = ImageIO.createImageInputStream(path.toFile())) {</span>
-<span class="fc" id="L309">            var readers = ImageIO.getImageReaders(input);</span>
-<span class="pc bpc" id="L310" title="1 of 2 branches missed.">            if (!readers.hasNext()) throw bad(&quot;Unknown image format&quot;);</span>
-<span class="fc" id="L311">            var reader = readers.next();</span>
+<span class="fc" id="L322">        try (var input = ImageIO.createImageInputStream(path.toFile())) {</span>
+<span class="fc" id="L323">            var readers = ImageIO.getImageReaders(input);</span>
+<span class="pc bpc" id="L324" title="1 of 2 branches missed.">            if (!readers.hasNext()) throw bad(&quot;Unknown image format&quot;);</span>
+<span class="fc" id="L325">            var reader = readers.next();</span>
             try {
-<span class="fc" id="L313">                String actual = reader.getFormatName().toLowerCase(Locale.ROOT);</span>
-<span class="fc bfc" id="L314" title="All 2 branches covered.">                if (!type.equals(&quot;image/&quot; + actual)) throw bad(&quot;Image format disagrees with its declared type&quot;);</span>
-<span class="fc" id="L315">                reader.setInput(input, true, true);</span>
-<span class="fc" id="L316">                int w = reader.getWidth(0), h = reader.getHeight(0);</span>
-<span class="pc bpc" id="L317" title="5 of 10 branches missed.">                if (w &lt;= 0 || h &lt;= 0 || w &gt; 16384 || h &gt; 16384 || (long) w * h &gt; 24_000_000) throw bad(&quot;Image dimensions exceed limits&quot;);</span>
-<span class="fc" id="L318">                var sample = reader.getDefaultReadParam();</span>
-<span class="fc" id="L319">                sample.setSourceSubsampling(Math.max(1, w / 256), Math.max(1, h / 256), 0, 0);</span>
-<span class="fc" id="L320">                reader.read(0, sample);</span>
-<span class="fc" id="L321">                return new Asset(sha, size, type, w, h);</span>
-<span class="nc" id="L322">            } catch (javax.imageio.IIOException e) { throw bad(&quot;Invalid image header&quot;); }</span>
-<span class="fc" id="L323">            finally { reader.dispose(); }</span>
+<span class="fc" id="L327">                String actual = reader.getFormatName().toLowerCase(Locale.ROOT);</span>
+<span class="fc bfc" id="L328" title="All 2 branches covered.">                if (!type.equals(&quot;image/&quot; + actual)) throw bad(&quot;Image format disagrees with its declared type&quot;);</span>
+<span class="fc" id="L329">                reader.setInput(input, true, true);</span>
+<span class="fc" id="L330">                int w = reader.getWidth(0), h = reader.getHeight(0);</span>
+<span class="pc bpc" id="L331" title="5 of 10 branches missed.">                if (w &lt;= 0 || h &lt;= 0 || w &gt; 16384 || h &gt; 16384 || (long) w * h &gt; 24_000_000) throw bad(&quot;Image dimensions exceed limits&quot;);</span>
+<span class="fc" id="L332">                var sample = reader.getDefaultReadParam();</span>
+<span class="fc" id="L333">                sample.setSourceSubsampling(Math.max(1, w / 256), Math.max(1, h / 256), 0, 0);</span>
+<span class="fc" id="L334">                reader.read(0, sample);</span>
+<span class="fc" id="L335">                return new Asset(sha, size, type, w, h);</span>
+<span class="nc" id="L336">            } catch (javax.imageio.IIOException e) { throw bad(&quot;Invalid image header&quot;); }</span>
+<span class="fc" id="L337">            finally { reader.dispose(); }</span>
         }
     }
 
     void delete(String owner, UUID id) throws IOException {
-<span class="fc" id="L328">        var lock = lock(owner); lock.lock();</span>
+<span class="fc" id="L342">        var lock = lock(owner); lock.lock();</span>
         try {
-<span class="fc" id="L330">            var view = get(owner,id);</span>
-<span class="pc bpc" id="L331" title="1 of 4 branches missed.">            if (&quot;photographer-rest&quot;.equals(view.captureProvider()) &amp;&amp; Files.exists(dir(owner,id).resolve(&quot;photometry-capture.json&quot;))</span>
-<span class="fc bfc" id="L332" title="All 2 branches covered.">                    &amp;&amp; !Files.isRegularFile(dir(owner,id).resolve(&quot;camera-closed&quot;)))</span>
-<span class="fc" id="L333">                throw conflict(&quot;Cancel or finish the active camera session before deleting it&quot;);</span>
-<span class="fc" id="L334">            remove(dir(owner,id));</span>
-<span class="fc" id="L335">        } finally { lock.unlock(); }</span>
-<span class="fc" id="L336">    }</span>
+<span class="fc" id="L344">            var view = get(owner,id);</span>
+<span class="pc bpc" id="L345" title="1 of 4 branches missed.">            if (&quot;photographer-rest&quot;.equals(view.captureProvider()) &amp;&amp; Files.exists(dir(owner,id).resolve(&quot;photometry-capture.json&quot;))</span>
+<span class="fc bfc" id="L346" title="All 2 branches covered.">                    &amp;&amp; !Files.isRegularFile(dir(owner,id).resolve(&quot;camera-closed&quot;)))</span>
+<span class="fc" id="L347">                throw conflict(&quot;Cancel or finish the active camera session before deleting it&quot;);</span>
+<span class="fc" id="L348">            remove(dir(owner,id));</span>
+<span class="fc" id="L349">        } finally { lock.unlock(); }</span>
+<span class="fc" id="L350">    }</span>
     static void remove(Path directory) throws IOException {
-<span class="fc bfc" id="L338" title="All 2 branches covered.">        if (!Files.exists(directory)) return;</span>
-<span class="fc" id="L339">        try (var paths = Files.walk(directory)) {</span>
-<span class="fc bfc" id="L340" title="All 2 branches covered.">            for (Path p : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);</span>
+<span class="fc bfc" id="L352" title="All 2 branches covered.">        if (!Files.exists(directory)) return;</span>
+<span class="fc" id="L353">        try (var paths = Files.walk(directory)) {</span>
+<span class="fc bfc" id="L354" title="All 2 branches covered.">            for (Path p : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);</span>
         }
-<span class="fc" id="L342">    }</span>
+<span class="fc" id="L356">    }</span>
     private void save(Path directory, View view) throws IOException {
-<span class="fc" id="L344">        Path tmp = Files.createTempFile(directory, &quot;.session-&quot;, &quot;.tmp&quot;);</span>
+<span class="fc" id="L358">        Path tmp = Files.createTempFile(directory, &quot;.session-&quot;, &quot;.tmp&quot;);</span>
         try {
-<span class="fc" id="L346">            Files.write(tmp, json.writeValueAsBytes(view), StandardOpenOption.WRITE, StandardOpenOption.SYNC);</span>
-<span class="fc" id="L347">            Files.move(tmp, directory.resolve(&quot;session.json&quot;), ATOMIC_MOVE, REPLACE_EXISTING);</span>
-<span class="fc" id="L348">        } finally { Files.deleteIfExists(tmp); }</span>
-<span class="fc" id="L349">    }</span>
+<span class="fc" id="L360">            Files.write(tmp, json.writeValueAsBytes(view), StandardOpenOption.WRITE, StandardOpenOption.SYNC);</span>
+<span class="fc" id="L361">            Files.move(tmp, directory.resolve(&quot;session.json&quot;), ATOMIC_MOVE, REPLACE_EXISTING);</span>
+<span class="fc" id="L362">        } finally { Files.deleteIfExists(tmp); }</span>
+<span class="fc" id="L363">    }</span>
     static long copy(InputStream in, OutputStream out, long max) throws IOException {
-<span class="fc" id="L351">        long count = 0;</span>
-<span class="fc" id="L352">        byte[] buffer = new byte[16384];</span>
+<span class="fc" id="L365">        long count = 0;</span>
+<span class="fc" id="L366">        byte[] buffer = new byte[16384];</span>
         int n;
-<span class="fc bfc" id="L354" title="All 2 branches covered.">        while ((n = in.read(buffer)) != -1) {</span>
-<span class="fc" id="L355">            count += n;</span>
-<span class="pc bpc" id="L356" title="1 of 2 branches missed.">            if (count &gt; max) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, &quot;Byte limit exceeded&quot;);</span>
-<span class="fc" id="L357">            out.write(buffer, 0, n);</span>
+<span class="fc bfc" id="L368" title="All 2 branches covered.">        while ((n = in.read(buffer)) != -1) {</span>
+<span class="fc" id="L369">            count += n;</span>
+<span class="pc bpc" id="L370" title="1 of 2 branches missed.">            if (count &gt; max) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, &quot;Byte limit exceeded&quot;);</span>
+<span class="fc" id="L371">            out.write(buffer, 0, n);</span>
         }
-<span class="fc" id="L359">        return count;</span>
+<span class="fc" id="L373">        return count;</span>
     }
-<span class="fc" id="L361">    static String hash(byte[] bytes) { return HexFormat.of().formatHex(digest().digest(bytes)); }</span>
+<span class="fc" id="L375">    static String hash(byte[] bytes) { return HexFormat.of().formatHex(digest().digest(bytes)); }</span>
     private static MessageDigest digest() {
-<span class="fc" id="L363">        try { return MessageDigest.getInstance(&quot;SHA-256&quot;); }</span>
-<span class="nc" id="L364">        catch (NoSuchAlgorithmException e) { throw new AssertionError(e); }</span>
+<span class="fc" id="L377">        try { return MessageDigest.getInstance(&quot;SHA-256&quot;); }</span>
+<span class="nc" id="L378">        catch (NoSuchAlgorithmException e) { throw new AssertionError(e); }</span>
     }
-<span class="fc" id="L366">    static ResponseStatusException bad(String why) { return new ResponseStatusException(HttpStatus.BAD_REQUEST, why); }</span>
-<span class="fc" id="L367">    static ResponseStatusException missing() { return new ResponseStatusException(HttpStatus.NOT_FOUND, &quot;Measurement or asset unavailable&quot;); }</span>
-<span class="fc" id="L368">    static ResponseStatusException conflict(String why) { return new ResponseStatusException(HttpStatus.CONFLICT, why); }</span>
+<span class="fc" id="L380">    static ResponseStatusException bad(String why) { return new ResponseStatusException(HttpStatus.BAD_REQUEST, why); }</span>
+<span class="fc" id="L381">    static ResponseStatusException missing() { return new ResponseStatusException(HttpStatus.NOT_FOUND, &quot;Measurement or asset unavailable&quot;); }</span>
+<span class="fc" id="L382">    static ResponseStatusException conflict(String why) { return new ResponseStatusException(HttpStatus.CONFLICT, why); }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.16.202610240946</span></div></body></html>

@@ -1,10 +1,15 @@
 GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED,LINE_COVERED,COMPLEXITY_MISSED,COMPLEXITY_COVERED,METHOD_MISSED,METHOD_COVERED
-Fresnel Measurement Core,org.fresnel.measurement.photometry,RobustLightBundle,7,392,2,22,2,61,2,17,0,7
+Fresnel Measurement Core,org.fresnel.measurement.photometry,RobustLightBundle,29,670,5,35,4,105,6,29,1,14
+Fresnel Measurement Core,org.fresnel.measurement.photometry,RobustPhotometry.Result,0,51,0,0,0,1,0,1,0,1
 Fresnel Measurement Core,org.fresnel.measurement.photometry,DisplayIlluminationSequenceGenerator.Vector,0,12,0,0,0,1,0,1,0,1
 Fresnel Measurement Core,org.fresnel.measurement.photometry,DisplayIlluminationSequenceGenerator,17,654,1,31,3,78,1,26,0,11
+Fresnel Measurement Core,org.fresnel.measurement.photometry,RobustLightBundle.Plan,0,21,0,0,0,1,0,1,0,1
 Fresnel Measurement Core,org.fresnel.measurement.photometry,DisplayIlluminationSequenceGenerator.Role,0,21,0,0,0,1,0,1,0,1
+Fresnel Measurement Core,org.fresnel.measurement.photometry,RobustPhotometry,38,784,18,76,2,95,17,34,0,4
+Fresnel Measurement Core,org.fresnel.measurement.photometry,RegelsucheSdk,17,52,5,5,3,13,5,4,0,4
 Fresnel Measurement Core,org.fresnel.measurement.photometry,DisplayGeometry,10,163,7,13,2,22,7,5,0,2
 Fresnel Measurement Core,org.fresnel.measurement.photometry,DisplayIlluminationSequenceGenerator.Manifest,0,21,0,0,0,1,0,1,0,1
+Fresnel Measurement Core,org.fresnel.measurement.photometry,RobustPhotometry.Options,0,62,4,14,0,5,4,7,0,2
 Fresnel Measurement Core,org.fresnel.measurement.photometry,DisplayIlluminationSequenceGenerator.Pattern,0,27,0,0,0,1,0,1,0,1
 Fresnel Measurement Core,org.fresnel.measurement,CapturePlan.Step,0,92,0,16,0,15,0,9,0,1
 Fresnel Measurement Core,org.fresnel.measurement,BosTarget,28,209,10,14,4,44,10,15,0,13

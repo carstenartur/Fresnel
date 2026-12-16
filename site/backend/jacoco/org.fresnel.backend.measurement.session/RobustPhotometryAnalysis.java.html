@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang=""><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RobustPhotometryAnalysis.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Fresnel Backend</a> &gt; <a href="index.source.html" class="el_package">org.fresnel.backend.measurement.session</a> &gt; <span class="el_source">RobustPhotometryAnalysis.java</span></div><h1>RobustPhotometryAnalysis.java</h1><pre class="source lang-java linenums">package org.fresnel.backend.measurement.session;
+
+import org.fresnel.measurement.photometry.DisplayGeometry;
+import org.fresnel.measurement.photometry.RegelsucheSdk;
+import org.fresnel.measurement.photometry.RobustLightBundle;
+import org.fresnel.measurement.photometry.RobustPhotometry;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
+
+import javax.imageio.ImageIO;
+import java.awt.Rectangle;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
+import java.util.function.BooleanSupplier;
+
+import static org.fresnel.backend.measurement.session.MeasurementSessions.*;
+
+/** Image IO and experiment orchestration only. The exact mathematics remains in Regelsuche. */
+@Service
+class RobustPhotometryAnalysis {
+    static final String METHOD = &quot;ROBUST_SIX&quot;;
+    private static final long WORK_PER_PIXEL = 2_000_000;
+    private final MeasurementSessions sessions;
+<span class="fc" id="L36">    private final Semaphore permits = new Semaphore(1);</span>
+<span class="fc" id="L37">    private final Set&lt;Key&gt; running = ConcurrentHashMap.newKeySet();</span>
+<span class="fc" id="L38">    record Key(String owner, UUID id) {}</span>
+<span class="fc" id="L39">    record Request(UUID attemptId, UUID previousAttemptId, Double epsilon, Integer maxPixels, Integer maxDurationSeconds) {}</span>
+<span class="fc" id="L40">    record Settings(double epsilon, int maxPixels, int maxDurationSeconds) {}</span>
+<span class="fc" id="L41">    record Region(double left, double top, double right, double bottom) {}</span>
+<span class="fc" id="L42">    record Decoded(int width, int height, int sourceWidth, int sourceHeight, int sampleStep,</span>
+                   int originX, int originY, int regionWidth, int regionHeight, Region region,
+                   double[][] frames, Map&lt;String,String&gt; hashes) {}
+
+<span class="fc" id="L46">    RobustPhotometryAnalysis(MeasurementSessions sessions) { this.sessions = sessions; }</span>
+
+    JsonNode reconstruct(String owner, UUID id, Request request) throws IOException {
+<span class="fc" id="L49">        long start = System.nanoTime();</span>
+<span class="pc bpc" id="L50" title="2 of 4 branches missed.">        if (request == null || request.attemptId() == null) throw bad(&quot;An analysis attempt ID is required&quot;);</span>
+<span class="fc" id="L51">        var settings = settings(request);</span>
+<span class="fc" id="L52">        var view = sessions.get(owner,id);</span>
+<span class="pc bpc" id="L53" title="2 of 4 branches missed.">        if (!PhotometryCapture.PLUGIN.equals(view.pluginId()) || !METHOD.equals(view.parameters().path(&quot;method&quot;).asString(&quot;&quot;)))</span>
+<span class="nc" id="L54">            throw bad(&quot;Choose a saved robust six-exposure experiment&quot;);</span>
+<span class="fc bfc" id="L55" title="All 2 branches covered.">        if (view.assets().containsKey(&quot;result&quot;)) {</span>
+<span class="fc" id="L56">            var result = sessions.json.readTree(Files.readAllBytes(sessions.source(owner,id,&quot;result&quot;).path()));</span>
+<span class="fc" id="L57">            RobustResultEvidence.verify(result,view,sessions.json);</span>
+<span class="pc bpc" id="L58" title="1 of 4 branches missed.">            if (request.attemptId().equals(view.analysisAttempt()) &amp;&amp; settingsEqual(result,settings)) return result;</span>
+<span class="fc" id="L59">            throw conflict(&quot;This experiment already has a result; derive a new analysis to change its settings&quot;);</span>
+        }
+<span class="fc" id="L61">        var key = new Key(owner,id);</span>
+<span class="pc bpc" id="L62" title="1 of 2 branches missed.">        if (!running.add(key)) throw conflict(&quot;This experiment is already being reconstructed&quot;);</span>
+<span class="fc" id="L63">        boolean acquired = false, started = false;</span>
+        try {
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">            if (!permits.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,&quot;Exact reconstruction is busy&quot;);</span>
+<span class="fc" id="L66">            acquired = true;</span>
+<span class="fc" id="L67">            view = sessions.startAnalysis(owner,id,request.attemptId(),request.previousAttemptId());</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">            if (!&quot;ANALYZING&quot;.equals(view.state())) throw conflict(&quot;This attempt was already stopped; start a new attempt&quot;);</span>
+<span class="fc" id="L69">            started = true;</span>
+<span class="fc" id="L70">            var geometry = sessions.json.treeToValue(view.parameters().get(&quot;geometry&quot;),DisplayGeometry.class);</span>
+<span class="fc" id="L71">            var plan = RobustLightBundle.plan(geometry);</span>
+<span class="fc" id="L72">            long planned = System.nanoTime();</span>
+<span class="pc bpc" id="L73" title="1 of 2 branches missed.">            if (!plan.manifest().patterns().stream().map(p -&gt; p.id()).toList().equals(view.steps()))</span>
+<span class="nc" id="L74">                throw conflict(&quot;The saved exposure mapping differs from the selected plan&quot;);</span>
+<span class="fc" id="L75">            var evidence = CaptureEvidence.read(sessions.dir(owner,id),sessions.json);</span>
+<span class="pc bpc" id="L76" title="1 of 2 branches missed.">            if (evidence != null) {</span>
+<span class="nc" id="L77">                evidence.verify(view.plan(),view.assets());</span>
+<span class="nc" id="L78">                evidence.verifyIllumination(view.plan(),sessions.json);</span>
+            }
+<span class="fc" id="L80">            var cancelled = cancellation(owner,id,request.attemptId());</span>
+<span class="fc" id="L81">            var decoded = decode(owner,id,view,geometry.cameraGamma(),settings.maxPixels(),cancelled);</span>
+<span class="fc" id="L82">            long decodedAt = System.nanoTime();</span>
+<span class="fc" id="L83">            var options = new RobustPhotometry.Options(settings.epsilon(),settings.maxPixels(),</span>
+<span class="fc" id="L84">                    settings.maxDurationSeconds()*1000L,WORK_PER_PIXEL);</span>
+<span class="fc" id="L85">            var reconstruction = RobustPhotometry.reconstruct(plan.lights(),decoded.width(),decoded.height(),</span>
+<span class="fc" id="L86">                    decoded.frames(),options,cancelled);</span>
+<span class="pc bpc" id="L87" title="2 of 4 branches missed.">            if (cancelled.getAsBoolean() || &quot;CANCELLED&quot;.equals(reconstruction.termination()))</span>
+<span class="nc" id="L88">                throw conflict(&quot;Reconstruction was cancelled; no completed result was saved&quot;);</span>
+<span class="fc" id="L89">            ObjectNode result = (ObjectNode) sessions.json.valueToTree(reconstruction);</span>
+<span class="fc" id="L90">            result.put(&quot;format&quot;,&quot;fresnel-robust-photometry/1&quot;);</span>
+<span class="fc" id="L91">            result.put(&quot;method&quot;,METHOD);</span>
+<span class="fc" id="L92">            result.put(&quot;sequenceId&quot;,plan.manifest().sequenceId());</span>
+<span class="fc" id="L93">            result.put(&quot;sdkVersion&quot;,RegelsucheSdk.version());</span>
+<span class="fc" id="L94">            result.put(&quot;sourceWidth&quot;,decoded.sourceWidth());</span>
+<span class="fc" id="L95">            result.put(&quot;sourceHeight&quot;,decoded.sourceHeight());</span>
+<span class="fc" id="L96">            result.put(&quot;sampleStep&quot;,decoded.sampleStep());</span>
+<span class="fc" id="L97">            result.put(&quot;evidenceKind&quot;,view.parameters().path(&quot;evidenceKind&quot;).asString(&quot;OPTICAL_UNVALIDATED&quot;));</span>
+<span class="fc" id="L98">            result.put(&quot;physicalAccuracyValidated&quot;,false);</span>
+<span class="fc" id="L99">            result.put(&quot;captureProvider&quot;,view.captureProvider());</span>
+<span class="fc" id="L100">            result.put(&quot;epsilon&quot;,settings.epsilon());</span>
+<span class="fc" id="L101">            result.put(&quot;maxPixels&quot;,settings.maxPixels());</span>
+<span class="fc" id="L102">            result.put(&quot;maxDurationSeconds&quot;,settings.maxDurationSeconds());</span>
+<span class="fc" id="L103">            result.put(&quot;worstInverseInfinityNorm&quot;,plan.worstInverseInfinityNorm());</span>
+<span class="fc" id="L104">            result.put(&quot;cameraGamma&quot;,geometry.cameraGamma());</span>
+<span class="fc" id="L105">            result.put(&quot;radiometry&quot;,&quot;RGB8_SRGB_GAMMA_LUMINANCE&quot;);</span>
+<span class="fc" id="L106">            result.put(&quot;sampleOriginX&quot;,decoded.originX());</span>
+<span class="fc" id="L107">            result.put(&quot;sampleOriginY&quot;,decoded.originY());</span>
+<span class="fc" id="L108">            result.put(&quot;roiWidth&quot;,decoded.regionWidth());</span>
+<span class="fc" id="L109">            result.put(&quot;roiHeight&quot;,decoded.regionHeight());</span>
+<span class="fc" id="L110">            result.set(&quot;roi&quot;,sessions.json.valueToTree(decoded.region()));</span>
+<span class="fc" id="L111">            result.put(&quot;analysisAttemptId&quot;,request.attemptId().toString());</span>
+<span class="fc" id="L112">            result.put(&quot;planningMillis&quot;,(planned-start)/1_000_000L);</span>
+<span class="fc" id="L113">            result.put(&quot;decodingMillis&quot;,(decodedAt-planned)/1_000_000L);</span>
+<span class="fc" id="L114">            result.put(&quot;wallTimeMillis&quot;,(System.nanoTime()-start)/1_000_000L);</span>
+<span class="fc" id="L115">            result.set(&quot;sourceHashes&quot;,sessions.json.valueToTree(decoded.hashes()));</span>
+<span class="fc" id="L116">            result.set(&quot;patternIds&quot;,sessions.json.valueToTree(view.steps()));</span>
+<span class="fc" id="L117">            result.set(&quot;calibratedLights&quot;,sessions.json.valueToTree(plan.lights().stream().map(l -&gt; Map.of(</span>
+<span class="fc" id="L118">                    &quot;id&quot;,l.id(),&quot;x&quot;,l.x().toString(),&quot;y&quot;,l.y().toString(),&quot;z&quot;,l.z().toString())).toList()));</span>
+<span class="fc" id="L119">            result.set(&quot;warnings&quot;,sessions.json.valueToTree(List.of(</span>
+                    &quot;Exact bounds assume at most one arbitrary bad exposure per pixel and the chosen linear-intensity tolerance.&quot;,
+                    &quot;Coordinate interval midpoints are illustrative and need not form a jointly feasible coefficient vector.&quot;,
+                    &quot;Input frames must already be aligned and retain identical exposure, focus, response and scene geometry.&quot;,
+                    &quot;Sampling uses upright encoded pixel coordinates inside the selected region. Nonidentity EXIF orientations are rejected. Unsampled pixels have not been reconstructed.&quot;,
+                    &quot;These computations do not establish optical accuracy or metric surface height.&quot;)));
+<span class="fc" id="L125">            byte[] bytes = sessions.json.writeValueAsBytes(result);</span>
+<span class="fc" id="L126">            sessions.analysisResult(owner,id,request.attemptId(),&quot;application/json&quot;,hash(bytes),new ByteArrayInputStream(bytes));</span>
+<span class="fc" id="L127">            return result;</span>
+<span class="fc" id="L128">        } catch (IOException | RuntimeException error) {</span>
+<span class="fc bfc" id="L129" title="All 2 branches covered.">            if (started) {</span>
+<span class="fc" id="L130">                try { sessions.stopAnalysis(owner,id,request.attemptId(),true); }</span>
+<span class="pc" id="L131">                catch (IOException | ResponseStatusException ignored) { /* Cancellation/deletion supersedes this attempt. */ }</span>
+            }
+<span class="fc" id="L133">            throw error;</span>
+        } finally {
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">            if (acquired) permits.release();</span>
+<span class="fc" id="L136">            running.remove(key);</span>
+        }
+    }
+
+    private static Settings settings(Request request) {
+<span class="pc bpc" id="L141" title="1 of 2 branches missed.">        double epsilon = request.epsilon() == null ? .005 : request.epsilon();</span>
+<span class="pc bpc" id="L142" title="1 of 2 branches missed.">        int maxPixels = request.maxPixels() == null ? 1024 : request.maxPixels();</span>
+<span class="pc bpc" id="L143" title="1 of 2 branches missed.">        int duration = request.maxDurationSeconds() == null ? 60 : request.maxDurationSeconds();</span>
+<span class="pc bpc" id="L144" title="5 of 14 branches missed.">        if (!Double.isFinite(epsilon) || epsilon &lt; 0 || epsilon &gt; .1 || maxPixels &lt; 1 || maxPixels &gt; 4096</span>
+<span class="fc" id="L145">                || duration &lt; 1 || duration &gt; 120) throw bad(&quot;Use tolerance 0–0.1, 1–4096 sampled pixels and a 1–120 second budget&quot;);</span>
+<span class="fc" id="L146">        return new Settings(epsilon,maxPixels,duration);</span>
+    }
+
+    private static boolean settingsEqual(JsonNode result, Settings settings) {
+<span class="pc bpc" id="L150" title="1 of 2 branches missed.">        return result.path(&quot;epsilon&quot;).asDouble() == settings.epsilon()</span>
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">                &amp;&amp; result.path(&quot;maxPixels&quot;).asInt() == settings.maxPixels()</span>
+<span class="pc bpc" id="L152" title="1 of 2 branches missed.">                &amp;&amp; result.path(&quot;maxDurationSeconds&quot;).asInt() == settings.maxDurationSeconds();</span>
+    }
+
+    private BooleanSupplier cancellation(String owner, UUID id, UUID attempt) {
+<span class="fc" id="L156">        return new BooleanSupplier() {</span>
+            long nextCheck;
+            boolean stopped;
+            @Override public boolean getAsBoolean() {
+<span class="pc bpc" id="L160" title="2 of 4 branches missed.">                if (Thread.currentThread().isInterrupted() || stopped) return true;</span>
+<span class="fc" id="L161">                long now = System.nanoTime();</span>
+<span class="fc bfc" id="L162" title="All 2 branches covered.">                if (now &lt; nextCheck) return false;</span>
+<span class="fc" id="L163">                nextCheck = now + 100_000_000L;</span>
+                try {
+<span class="fc" id="L165">                    var latest = sessions.get(owner,id);</span>
+<span class="pc bpc" id="L166" title="1 of 4 branches missed.">                    stopped = !attempt.equals(latest.analysisAttempt()) || !&quot;ANALYZING&quot;.equals(latest.state());</span>
+<span class="pc" id="L167">                } catch (IOException | ResponseStatusException error) { stopped = true; }</span>
+<span class="fc" id="L168">                return stopped;</span>
+            }
+        };
+    }
+
+    private Decoded decode(String owner, UUID id, View view, double gamma, int maximumPixels,
+                           BooleanSupplier cancelled) throws IOException {
+<span class="fc" id="L175">        var first = view.assets().get(view.steps().getFirst());</span>
+<span class="fc" id="L176">        int sourceWidth = first.width(), sourceHeight = first.height();</span>
+<span class="fc" id="L177">        var region = region(view.parameters());</span>
+<span class="fc" id="L178">        int originX = Math.max(0,(int) Math.ceil(region.left()*sourceWidth-.5));</span>
+<span class="fc" id="L179">        int originY = Math.max(0,(int) Math.ceil(region.top()*sourceHeight-.5));</span>
+<span class="fc" id="L180">        int regionWidth = Math.min(sourceWidth,(int) Math.ceil(region.right()*sourceWidth-.5))-originX;</span>
+<span class="fc" id="L181">        int regionHeight = Math.min(sourceHeight,(int) Math.ceil(region.bottom()*sourceHeight-.5))-originY;</span>
+<span class="pc bpc" id="L182" title="2 of 4 branches missed.">        if (regionWidth &lt; 1 || regionHeight &lt; 1) throw bad(&quot;The selected region contains no image pixel centers&quot;);</span>
+<span class="fc" id="L183">        int stride = Math.max(1,(int) Math.ceil(Math.sqrt((double) regionWidth*regionHeight/maximumPixels)));</span>
+<span class="fc bfc" id="L184" title="All 2 branches covered.">        while ((long) ((regionWidth+stride-1)/stride)*((regionHeight+stride-1)/stride) &gt; maximumPixels) stride++;</span>
+<span class="fc" id="L185">        int width = (regionWidth+stride-1)/stride, height = (regionHeight+stride-1)/stride;</span>
+<span class="fc" id="L186">        var frames = new double[6][width*height];</span>
+<span class="fc" id="L187">        var hashes = new LinkedHashMap&lt;String,String&gt;();</span>
+<span class="fc bfc" id="L188" title="All 2 branches covered.">        for (int index = 0; index &lt; view.steps().size(); index++) {</span>
+<span class="fc bfc" id="L189" title="All 2 branches covered.">            if (cancelled.getAsBoolean()) throw conflict(&quot;Reconstruction was cancelled before decoding finished&quot;);</span>
+<span class="fc" id="L190">            String step = view.steps().get(index);</span>
+<span class="fc" id="L191">            var source = sessions.source(owner,id,step);</span>
+<span class="pc bpc" id="L192" title="2 of 4 branches missed.">            if (source.asset().width() != sourceWidth || source.asset().height() != sourceHeight)</span>
+<span class="nc" id="L193">                throw conflict(&quot;Capture dimensions differ&quot;);</span>
+            // Revalidate the immutable source before using it as measurement evidence.
+<span class="pc bpc" id="L195" title="1 of 4 branches missed.">            if (Files.size(source.path()) != source.asset().byteLength() || source.asset().byteLength() &gt; IMAGE_BYTES)</span>
+<span class="fc" id="L196">                throw conflict(&quot;Stored source byte length no longer agrees with the experiment&quot;);</span>
+<span class="fc" id="L197">            byte[] bytes = Files.readAllBytes(source.path());</span>
+<span class="pc bpc" id="L198" title="2 of 4 branches missed.">            if (bytes.length != source.asset().byteLength() || !hash(bytes).equals(source.asset().sha256()))</span>
+<span class="nc" id="L199">                throw conflict(&quot;Stored source checksum no longer agrees with the experiment&quot;);</span>
+<span class="fc" id="L200">            UprightImage.requireUpright(bytes);</span>
+<span class="fc" id="L201">            try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {</span>
+<span class="fc" id="L202">                var readers = ImageIO.getImageReaders(input);</span>
+<span class="pc bpc" id="L203" title="1 of 2 branches missed.">                if (!readers.hasNext()) throw bad(&quot;Unsupported capture image&quot;);</span>
+<span class="fc" id="L204">                var reader = readers.next();</span>
+                try {
+<span class="fc" id="L206">                    reader.setInput(input,true,true);</span>
+<span class="pc bpc" id="L207" title="2 of 4 branches missed.">                    if (reader.getWidth(0) != sourceWidth || reader.getHeight(0) != sourceHeight)</span>
+<span class="nc" id="L208">                        throw conflict(&quot;Stored source dimensions no longer agree with the experiment&quot;);</span>
+<span class="fc" id="L209">                    var parameters = reader.getDefaultReadParam();</span>
+<span class="fc" id="L210">                    parameters.setSourceRegion(new Rectangle(originX,originY,regionWidth,regionHeight));</span>
+<span class="fc" id="L211">                    parameters.setSourceSubsampling(stride,stride,0,0);</span>
+<span class="fc" id="L212">                    BufferedImage image = reader.read(0,parameters);</span>
+<span class="pc bpc" id="L213" title="2 of 4 branches missed.">                    if (image.getWidth() != width || image.getHeight() != height) throw bad(&quot;Image decoder changed the sampling grid&quot;);</span>
+<span class="fc" id="L214">                    var color = image.getColorModel();</span>
+<span class="pc bpc" id="L215" title="1 of 4 branches missed.">                    if (!color.getColorSpace().isCS_sRGB() || color.getNumColorComponents() != 3</span>
+<span class="pc bpc" id="L216" title="2 of 4 branches missed.">                            || java.util.Arrays.stream(color.getComponentSize()).anyMatch(bits -&gt; bits != 8))</span>
+<span class="fc" id="L217">                        throw bad(&quot;Export all six images as opaque upright sRGB RGB8 PNG or JPEG with identical conversion settings; grayscale, 16-bit and other color profiles are not accepted for this reconstruction&quot;);</span>
+<span class="fc bfc" id="L218" title="All 4 branches covered.">                    for (int y = 0; y &lt; height; y++) for (int x = 0; x &lt; width; x++) {</span>
+<span class="fc" id="L219">                        int rgb = image.getRGB(x,y), red = (rgb &gt;&gt;&gt; 16)&amp;255, green = (rgb &gt;&gt;&gt; 8)&amp;255, blue = rgb&amp;255;</span>
+<span class="pc bpc" id="L220" title="1 of 2 branches missed.">                        if ((rgb &gt;&gt;&gt; 24) != 255) throw bad(&quot;Camera frames must be opaque&quot;);</span>
+<span class="fc bfc" id="L221" title="All 2 branches covered.">                        frames[index][y*width+x] = Math.max(red,Math.max(green,blue)) &gt;= 254 ? 1</span>
+<span class="fc" id="L222">                                : .2126*Math.pow(red/255.0,gamma) + .7152*Math.pow(green/255.0,gamma)</span>
+<span class="fc" id="L223">                                + .0722*Math.pow(blue/255.0,gamma);</span>
+                    }
+<span class="fc" id="L225">                } finally { reader.dispose(); }</span>
+            }
+<span class="fc" id="L227">            hashes.put(step,source.asset().sha256());</span>
+        }
+<span class="fc" id="L229">        return new Decoded(width,height,sourceWidth,sourceHeight,stride,originX,originY,regionWidth,regionHeight,region,</span>
+<span class="fc" id="L230">                frames,Map.copyOf(hashes));</span>
+    }
+
+    private static Region region(JsonNode parameters) {
+<span class="fc bfc" id="L234" title="All 2 branches covered.">        var value = parameters.has(&quot;roi&quot;) ? parameters.get(&quot;roi&quot;) : parameters.get(&quot;region&quot;);</span>
+<span class="pc bpc" id="L235" title="1 of 4 branches missed.">        if (value == null || value.isNull()) return new Region(0,0,1,1);</span>
+<span class="fc bfc" id="L236" title="All 2 branches covered.">        for (String coordinate : List.of(&quot;left&quot;,&quot;top&quot;,&quot;right&quot;,&quot;bottom&quot;))</span>
+<span class="pc bpc" id="L237" title="1 of 2 branches missed.">            if (!value.path(coordinate).isNumber()) throw bad(&quot;Select a nonempty normalized image region&quot;);</span>
+<span class="fc" id="L238">        var r = new Region(value.path(&quot;left&quot;).asDouble(),value.path(&quot;top&quot;).asDouble(),</span>
+<span class="fc" id="L239">                value.path(&quot;right&quot;).asDouble(),value.path(&quot;bottom&quot;).asDouble());</span>
+<span class="pc bpc" id="L240" title="4 of 8 branches missed.">        if (!Double.isFinite(r.left()) || !Double.isFinite(r.top()) || !Double.isFinite(r.right()) || !Double.isFinite(r.bottom())</span>
+<span class="pc bpc" id="L241" title="6 of 12 branches missed.">                || r.left() &lt; 0 || r.top() &lt; 0 || r.right() &gt; 1 || r.bottom() &gt; 1 || r.left() &gt;= r.right() || r.top() &gt;= r.bottom())</span>
+<span class="nc" id="L242">            throw bad(&quot;Select a nonempty normalized region inside the camera image&quot;);</span>
+<span class="fc" id="L243">        return r;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.16.202610240946</span></div></body></html>
