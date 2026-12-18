@@ -31,6 +31,9 @@ identifiers:
   - type: doi
     value: "10.5281/zenodo.20838658"
     description: "Software archive across all releases"
+  - type: other
+    value: "RRID:SCR_029477"
+    description: "Research Resource Identifier (SciCrunch)"
 references:
   - type: software
     title: "Regelsuche 0.5.5"

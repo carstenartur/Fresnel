@@ -11,6 +11,7 @@
 [![Release](https://img.shields.io/github/v/release/carstenartur/Fresnel?sort=semver)](https://github.com/carstenartur/Fresnel/releases/latest)
 [![Docker](https://img.shields.io/badge/Docker-ghcr.io%2Fcarstenartur%2Ffresnel-blue?logo=docker)](https://github.com/carstenartur/Fresnel/pkgs/container/fresnel)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20838658.svg)](https://doi.org/10.5281/zenodo.20838658)
+[![RRID:SCR_029477](https://img.shields.io/badge/RRID-SCR_029477-blue)](https://scicrunch.org/resolver/SCR_029477)
 
 Fresnel is an open platform for **computational diffractive optics and
 reproducible optical measurement workflows**. It combines optical models,
@@ -277,5 +278,7 @@ Use the [project DOI](https://doi.org/10.5281/zenodo.20838658) for all versions.
 The current source uses the stable [Regelsuche 0.5.5](https://doi.org/10.5281/zenodo.25141550) optimization SDK from Maven Central for six-exposure planning and reconstruction. See the [migration and compatibility evidence](docs/testing/regelsuche-0.5.5-migration.md).
 
 Fresnel 0.1.9 used [Regelsuche](https://doi.org/10.5281/zenodo.20951899) via the [SDK 0.5.5-preview.2 archive](https://github.com/carstenartur/Regelsuche/tree/f43e25ddb7141f2b0fd257b02e343622c894ad0c/maven). Cite this pinned preview for that experiment.
+
+SciCrunch-approved resource citation: **Fresnel, RRID:SCR_029477** ([resource resolver](https://scicrunch.org/resolver/SCR_029477)). Include the RRID alongside the DOI of the exact software release used. The RRID identifies the resource across versions and does not imply scientific validation.
 
 See [citation guidance](CITATION.md) for the release checks.
