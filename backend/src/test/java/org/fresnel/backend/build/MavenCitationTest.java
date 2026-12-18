@@ -28,6 +28,8 @@ class MavenCitationTest {
     private static final String RELEASE = "0.1.9";
     private static final String SDK_VERSION = "0.5.5";
     private static final String SDK_ARCHIVE = "10.5281/zenodo.25141550";
+    private static final String RRID = "RRID:SCR_029477";
+    private static final String RRID_URL = "https://scicrunch.org/resolver/SCR_029477";
     private static final Map<String, String> SOURCES = Map.of(
             SDK_ARCHIVE, "software",
             "10.5281/zenodo.20951899", "software",
@@ -105,6 +107,12 @@ class MavenCitationTest {
         ref.put("identifier", original);
         ref.put("relation", "isPartOf");
         assertThrows(AssertionError.class, () -> verifyLinks(root, cff, archive));
+        ref.put("relation", "references");
+        ObjectNode rrid = (ObjectNode) java.util.stream.StreamSupport.stream(links.spliterator(), false)
+                .filter(link -> RRID_URL.equals(link.path("identifier").asText()))
+                .findFirst().orElseThrow();
+        rrid.put("relation", "references");
+        assertThrows(AssertionError.class, () -> verifyLinks(root, cff, archive));
     }
 
     private static void verifyLinks(Path root, JsonNode cff, JsonNode archive) throws Exception {
@@ -112,7 +120,11 @@ class MavenCitationTest {
         for (JsonNode ref : archive.path("related_identifiers")) {
             String id = ref.path("identifier").asText();
             assertTrue(targets.add(id), "Duplicate " + id);
-            if ("references".equals(ref.path("relation").asText())) {
+            if (RRID_URL.equals(id)) {
+                assertEquals("isVersionOf", ref.path("relation").asText(), id);
+                assertEquals("url", ref.path("scheme").asText(), id);
+                assertEquals("software", ref.path("resource_type").asText(), id);
+            } else if ("references".equals(ref.path("relation").asText())) {
                 assertTrue(SOURCES.containsKey(id), "Unverified reference " + id);
                 assertEquals(SOURCES.get(id), ref.path("resource_type").asText(), id);
                 assertEquals(id.startsWith("https://") ? "url" : "doi", ref.path("scheme").asText(), id);
@@ -121,6 +133,10 @@ class MavenCitationTest {
             }
         }
         assertTrue(targets.containsAll(SOURCES.keySet()), targets.toString());
+        assertTrue(targets.contains(RRID_URL), "Missing RRID link");
+        assertTrue(java.util.stream.StreamSupport.stream(cff.path("identifiers").spliterator(), false)
+                .anyMatch(id -> "other".equals(id.path("type").asText())
+                        && RRID.equals(id.path("value").asText())), "Missing RRID identifier");
         Set<String> citations = new HashSet<>();
         for (JsonNode ref : cff.path("references")) {
             String id = ref.path("doi").asText(ref.path("url").asText());
@@ -137,6 +153,7 @@ class MavenCitationTest {
                 + ".svg)](https://doi.org/" + CONCEPT + ")"));
         assertTrue(citation.contains("https://doi.org/" + CONCEPT));
         for (String text : new String[] { readme, citation }) {
+            assertTrue(text.contains(RRID) && text.contains(RRID_URL), "Missing RRID citation");
             assertTrue(text.contains(" " + RELEASE + "](https://doi.org/" + ARCHIVE + ")"));
             for (String id : SOURCES.keySet()) {
                 assertTrue(text.contains(id), "Missing citation " + id);
