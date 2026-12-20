@@ -132,7 +132,7 @@ public final class RobustLightBundle {
         return String.format(Locale.ROOT, "%.9f", value);
     }
 
-    private static DisplayIlluminationSequenceGenerator.Pattern candidatePattern(DisplayGeometry geometry, int i) {
+    static DisplayIlluminationSequenceGenerator.Pattern candidatePattern(DisplayGeometry geometry, int i) {
         boolean inner = i < 4;
         String id = (inner ? "inner-" : "outer-") + (i % 4 + 1);
         double radius = inner ? .23 : .40;
@@ -142,14 +142,14 @@ public final class RobustLightBundle {
                 radius * geometry.screenHeightMm() * StrictMath.sin(angle));
     }
 
-    private static MeasurementPlanning.Light light(DisplayIlluminationSequenceGenerator.Pattern pattern) {
+    static MeasurementPlanning.Light light(DisplayIlluminationSequenceGenerator.Pattern pattern) {
         return MeasurementPlanning.Light.decimal(pattern.id(),
                 new BigDecimal(coefficient(pattern.relativeIntensity() * pattern.direction().x())),
                 new BigDecimal(coefficient(pattern.relativeIntensity() * pattern.direction().y())),
                 new BigDecimal(coefficient(pattern.relativeIntensity() * pattern.direction().z())));
     }
 
-    private static double value(MeasurementPlanning.Ratio ratio) {
+    static double value(MeasurementPlanning.Ratio ratio) {
         return new BigDecimal(ratio.numerator()).divide(new BigDecimal(ratio.denominator()), MathContext.DECIMAL128).doubleValue();
     }
 

@@ -282,3 +282,14 @@ Fresnel 0.1.9 used [Regelsuche](https://doi.org/10.5281/zenodo.20951899) via the
 SciCrunch-approved resource citation: **Fresnel, RRID:SCR_029477** ([resource resolver](https://scicrunch.org/resolver/SCR_029477)). Include the RRID alongside the DOI of the exact software release used. The RRID identifies the resource across versions and does not imply scientific validation.
 
 See [citation guidance](CITATION.md) for the release checks.
+
+### Adaptive follow-up exposures
+
+After RobustLightBundle.plan, pass the six measured noise standard deviations
+in linear intensity units keyed by light ID to AdaptiveExposure.next. Supply
+the anticipated noise for a new light, a target root-sum variance in directional
+coefficient units and a total budget from six to eight. Only CAPTURE requests
+RobustLightBundle.png(geometry, nextId). Update the map and decide again.
+The covariance estimate assumes independent noise and linear response with
+ambient offset. Exclude clipped evidence. This opt-in API leaves the fixed scanner
+unchanged and makes no claim about real object accuracy.
