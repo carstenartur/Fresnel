@@ -293,3 +293,30 @@ RobustLightBundle.png(geometry, nextId). Update the map and decide again.
 The covariance estimate assumes independent noise and linear response with
 ambient offset. Exclude clipped evidence. This opt-in API leaves the fixed scanner
 unchanged and makes no claim about real object accuracy.
+
+Open **Robust six-exposure method → Plan extra exposures from measured noise**
+after generating the plan. Enter the measured noise levels, target and maximum
+count. For CAPTURE, download the suggested light PNG, measure it and add its
+noise estimate. The six-file reconstruction archive stays separate.
+
+For the geometry in RobustPlanRouteTest, a target of 0.06 and equal noise
+σ = 0.01 select inner-2 after six and stop at seven. With a target of zero,
+outer-2 completes the set. An independent simulation used 20,000 draws of
+linear Gaussian noise and an ambient intercept.
+
+| Lights | Predicted root trace | Simulated directional RMSE |
+| --- | ---: | ---: |
+| 6 | 0.07279 | 0.07310 |
+| 7 | 0.05811 | 0.05842 |
+| 8 | 0.05415 | 0.05430 |
+
+Reproduce with NumPy using the eight rows of the candidate matrix in ID order
+(inner-1 through outer-4), each prefixed by 1. Subset the same noise draws
+for each design. The metric is a coefficient error, not a physical height error.
+
+```python
+noise = np.random.default_rng(42).normal(0, .01, (20000, 8))
+for ids in ([0,2,3,4,6,7], [0,1,2,3,4,6,7], list(range(8))):
+    errors = noise[:, ids] @ np.linalg.pinv(matrix[ids]).T
+    print(np.sqrt(np.mean(np.sum(errors[:, 1:] ** 2, axis=1))))
+```
