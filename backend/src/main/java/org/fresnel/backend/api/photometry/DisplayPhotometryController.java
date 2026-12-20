@@ -1,5 +1,6 @@
 package org.fresnel.backend.api.photometry;
 
+import org.fresnel.measurement.photometry.AdaptiveExposure;
 import org.fresnel.measurement.photometry.DisplayGeometry;
 import org.fresnel.measurement.photometry.DisplayIlluminationSequenceGenerator;
 import org.fresnel.measurement.photometry.RegelsucheSdk;
@@ -50,6 +51,18 @@ public class DisplayPhotometryController {
         return bounded(() -> ResponseEntity.ok().contentType(MediaType.parseMediaType("application/zip"))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=robust-light-candidates.zip")
                 .body(RobustLightBundle.generate(settings)));
+    }
+
+    public record NoiseEvidence(JsonNode geometry, Map<String,Double> measured,
+                                double expectedNoise, double target, int budget) {}
+
+    @PostMapping("/adaptive-exposure")
+    public AdaptiveExposure.Decision next(@RequestBody NoiseEvidence evidence) {
+        if (evidence.geometry() == null || evidence.measured() == null || evidence.measured().size() > 8
+                || evidence.measured().containsValue(null)) throw new IllegalArgumentException("Invalid noise evidence");
+        var settings = geometry(evidence.geometry());
+        return bounded(() -> AdaptiveExposure.next(settings, evidence.measured(),
+                evidence.expectedNoise(), evidence.target(), evidence.budget()));
     }
 
     @PostMapping("/robust-plan")

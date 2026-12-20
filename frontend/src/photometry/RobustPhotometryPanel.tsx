@@ -1,3 +1,4 @@
+import {AdaptiveExposurePanel} from './AdaptiveExposurePanel';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {MeasurementArchive} from '../measurement/MeasurementArchive';
 import {MeasurementWorkflow,useMeasurementTrack,type WorkflowSource} from '../measurement/MeasurementWorkflow';
@@ -170,6 +171,7 @@ export function RobustPhotometryPanel({geometry,validGeometry,onBusyChange,onGeo
         if(mounted.current&&ticket===generation.current&&images===latestFiles.current)setResult(solved);
       }}}/>
     {running&&<p role="status">Exact reconstruction is running on the saved samples. The result will report its processed count and any time limit.</p>}
+    {manifest&&<AdaptiveExposurePanel plan={manifest} key={manifest.sequenceId}/>}
     {result&&manifest&&<RobustPhotometryResult result={result} manifest={manifest}/>}
     {error&&<p role="alert">{error}</p>}
   </section>;

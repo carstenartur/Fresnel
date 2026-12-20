@@ -21,6 +21,16 @@ class RobustPlanRouteTest {
                 .andExpect(jsonPath("$.sdkVersion").value("0.5.5"))
                 .andExpect(jsonPath("$.patterns.length()").value(6)).andReturn();
         var plan = json.readTree(result.getResponse().getContentAsByteArray());
+        var measured = new java.util.TreeMap<String,Double>();
+        for (var pattern : plan.path("patterns")) measured.put(pattern.path("id").asString(), .01);
+        for (int count = 6; count <= 8; count++) {
+            var request = new DisplayPhotometryController.NoiseEvidence(json.readTree(settings), measured, .01, 0, 8);
+            var response = http.perform(post(root + "/adaptive-exposure").contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(request))).andExpect(status().isOk()).andReturn();
+            var decision = json.readTree(response.getResponse().getContentAsByteArray());
+            assertEquals(count == 8 ? "BUDGET" : "CAPTURE", decision.path("reason").asString());
+            if (count < 8) assertNull(measured.put(decision.path("nextId").asString(), .01));
+        }
         assertEquals("inner-1",plan.path("patterns").get(0).path("id").asString());
         assertFalse(plan.path("worstInverseInfinityNorm").asString().isBlank());
         for (var pattern : plan.path("patterns")) {
