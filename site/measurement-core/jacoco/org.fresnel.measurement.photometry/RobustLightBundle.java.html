@@ -132,7 +132,7 @@ public final class RobustLightBundle {
 <span class="fc" id="L132">        return String.format(Locale.ROOT, &quot;%.9f&quot;, value);</span>
     }
 
-    private static DisplayIlluminationSequenceGenerator.Pattern candidatePattern(DisplayGeometry geometry, int i) {
+    static DisplayIlluminationSequenceGenerator.Pattern candidatePattern(DisplayGeometry geometry, int i) {
 <span class="fc bfc" id="L136" title="All 2 branches covered.">        boolean inner = i &lt; 4;</span>
 <span class="fc bfc" id="L137" title="All 2 branches covered.">        String id = (inner ? &quot;inner-&quot; : &quot;outer-&quot;) + (i % 4 + 1);</span>
 <span class="fc bfc" id="L138" title="All 2 branches covered.">        double radius = inner ? .23 : .40;</span>
@@ -142,14 +142,14 @@ public final class RobustLightBundle {
 <span class="fc" id="L142">                radius * geometry.screenHeightMm() * StrictMath.sin(angle));</span>
     }
 
-    private static MeasurementPlanning.Light light(DisplayIlluminationSequenceGenerator.Pattern pattern) {
+    static MeasurementPlanning.Light light(DisplayIlluminationSequenceGenerator.Pattern pattern) {
 <span class="fc" id="L146">        return MeasurementPlanning.Light.decimal(pattern.id(),</span>
 <span class="fc" id="L147">                new BigDecimal(coefficient(pattern.relativeIntensity() * pattern.direction().x())),</span>
 <span class="fc" id="L148">                new BigDecimal(coefficient(pattern.relativeIntensity() * pattern.direction().y())),</span>
 <span class="fc" id="L149">                new BigDecimal(coefficient(pattern.relativeIntensity() * pattern.direction().z())));</span>
     }
 
-    private static double value(MeasurementPlanning.Ratio ratio) {
+    static double value(MeasurementPlanning.Ratio ratio) {
 <span class="fc" id="L153">        return new BigDecimal(ratio.numerator()).divide(new BigDecimal(ratio.denominator()), MathContext.DECIMAL128).doubleValue();</span>
     }
 
