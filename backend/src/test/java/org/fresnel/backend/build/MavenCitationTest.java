@@ -148,6 +148,11 @@ class MavenCitationTest {
         assertEquals(SOURCES.keySet(), citations);
         assertTrue(targets.contains(cff.path("repository-code").asText()), "Missing repository link");
         String readme = Files.readString(root.resolve("README.md"));
+        assertTrue(readme.contains("## AI-use disclosure"));
+        assertTrue(readme.contains("AI-assisted contributions from GitHub Copilot"));
+        assertTrue(readme.contains("https://github.com/carstenartur/Fresnel/pull/69"));
+        assertTrue(readme.contains("https://github.com/carstenartur/Fresnel/commit/3a5489270833ef615c3b948335ce86e3807218bf"));
+        assertTrue(readme.contains("verification is not independent human review."));
         String citation = Files.readString(root.resolve("CITATION.md"));
         assertTrue(readme.contains("https://zenodo.org/badge/DOI/" + CONCEPT
                 + ".svg)](https://doi.org/" + CONCEPT + ")"));
