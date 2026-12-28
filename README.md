@@ -271,6 +271,15 @@ Each release can include:
 
 See [LICENSE](LICENSE).
 
+## AI-use disclosure
+
+The development history includes documented AI-assisted contributions from GitHub Copilot,
+including [validation, calibration and scoring documentation (PR #69)](https://github.com/carstenartur/Fresnel/pull/69)
+([merged source](https://github.com/carstenartur/Fresnel/commit/3a5489270833ef615c3b948335ce86e3807218bf)).
+This record does not establish a contribution percentage, artifact-specific attribution
+where it is undocumented, or AI-assisted mathematical derivation. Automated
+verification is not independent human review.
+
 ## Archived releases and related work
 
 Use the [project DOI](https://doi.org/10.5281/zenodo.20838658) for all versions. For reproducibility cite the release used, for example [Fresnel 0.1.9](https://doi.org/10.5281/zenodo.25124152).
