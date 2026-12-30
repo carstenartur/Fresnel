@@ -2,6 +2,8 @@ version: 2
 updates:
   - package-ecosystem: maven
     directory: /
+    cooldown:
+      default-days: 7
     schedule:
       interval: weekly
     groups:
@@ -12,12 +14,22 @@ updates:
 
   - package-ecosystem: npm
     directory: /frontend
+    cooldown:
+      default-days: 7
     schedule:
       interval: weekly
     groups:
       # React, React DOM and their type packages form one compatibility unit.
       # Major updates must never be proposed as individually installable PRs.
       frontend-react-family:
+        update-types: [minor, patch]
+        patterns:
+          - react
+          - react-dom
+          - '@types/react'
+          - '@types/react-dom'
+      frontend-react-major:
+        update-types: [major]
         patterns:
           - react
           - react-dom
@@ -37,19 +49,25 @@ updates:
   # semantic version comments kept beside each action.
   - package-ecosystem: github-actions
     directory: /
+    cooldown:
+      default-days: 7
     schedule:
       interval: weekly
     groups:
       github-actions:
+        update-types: [minor, patch]
         patterns:
           - '*'
 
   # Update the tag and sha256 digest together for every Dockerfile base image.
   - package-ecosystem: docker
     directory: /
+    cooldown:
+      default-days: 7
     schedule:
       interval: weekly
     groups:
       docker-base-images:
+        update-types: [minor, patch]
         patterns:
           - '*'
